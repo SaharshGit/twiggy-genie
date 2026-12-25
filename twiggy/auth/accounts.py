@@ -42,6 +42,20 @@ async def delete_token(db: AsyncSession, token: str) -> None:
     await db.execute(delete(AccessToken).where(AccessToken.token_hash == _hash_token(token)))
 
 
+async def delete_old_test_users(db: AsyncSession) -> None:
+    """Removes test users whose tokens have all expired, with their carts and orders. Real users are never touched.
+
+    Runs whenever a new test user is made, so it needs no timer. A few at a time, to keep that request quick.
+    """
+    still_valid = select(AccessToken.user_id).where(
+        AccessToken.user_id == User.id, AccessToken.expires_at > datetime.now(timezone.utc)).exists()
+    # skip_locked: two requests cleaning up at the same moment take different users instead of waiting.
+    old = select(User.id).where(User.is_eval, ~still_valid).limit(50).with_for_update(skip_locked=True)
+    ids = (await db.scalars(old)).all()
+    if ids:
+        await db.execute(delete(User).where(User.id.in_(ids)))
+
+
 async def sign_up(db: AsyncSession, email: str, password: str) -> User:
     user = User(email=email, password_hash=await hash_password(password))
     try:

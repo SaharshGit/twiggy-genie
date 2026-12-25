@@ -20,6 +20,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from twiggy.api import limits
 from twiggy.api.deps import get_db
 from twiggy.config import get_settings
 from twiggy.db.seed import seed
@@ -69,6 +70,11 @@ async def db(database_url):
             yield session
         await outer.rollback()
     await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def fresh_limits():
+    limits.reset()
 
 
 @pytest.fixture

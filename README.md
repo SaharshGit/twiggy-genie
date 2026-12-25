@@ -39,7 +39,8 @@ curl -X POST https://twiggy-genie-732738364378.asia-southeast1.run.app/api/eval/
 - `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune
 - `budget`: optional, in rupees
 
-Send it to `/mcp` as `Authorization: Bearer <token>`. It lasts 30 days.
+Send it to `/mcp` as `Authorization: Bearer <token>`. It lasts 30 days, and then the test user is deleted. One
+address can make about 600 test tokens an hour; `/mcp` itself has no limit.
 
 For an app on your own computer, use `http://localhost:8000` instead, with a token from that app: each app has its own
 database.
