@@ -6,6 +6,7 @@ migrations, so the tests also prove that the migrations work. Your development d
 
 import asyncio
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -14,7 +15,10 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from twiggy.api.deps import get_db
 from twiggy.config import get_settings
+from twiggy.db.seed import seed
+from twiggy.main import app
 
 TEST_DB = "twiggy_test"
 
@@ -24,6 +28,13 @@ async def _recreate(dev_url) -> None:
     async with engine.connect() as conn:
         await conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)"))
         await conn.execute(text(f"CREATE DATABASE {TEST_DB}"))
+    await engine.dispose()
+
+
+async def _load_catalogue(url: str) -> None:
+    engine = create_async_engine(url, poolclass=NullPool)
+    async with AsyncSession(engine) as session, session.begin():
+        await seed(session)
     await engine.dispose()
 
 
@@ -37,6 +48,7 @@ def database_url():
         patch.setenv("DATABASE_URL", test_url)  # wins over .env
         get_settings.cache_clear()
         command.upgrade(Config("alembic.ini"), "head")
+        asyncio.run(_load_catalogue(test_url))
         yield test_url
     get_settings.cache_clear()
 
@@ -52,3 +64,12 @@ async def db(database_url):
             yield session
         await outer.rollback()
     await engine.dispose()
+
+
+@pytest.fixture
+async def client(db):
+    """Sends requests to the real app, using the test database."""
+    app.dependency_overrides[get_db] = lambda: db
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as http:
+        yield http
+    app.dependency_overrides.clear()

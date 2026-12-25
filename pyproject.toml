@@ -20,6 +20,7 @@ build-backend = "hatchling.build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"  # tests can simply be `async def`
+asyncio_default_fixture_loop_scope = "function"
 
 [dependency-groups]
 dev = [

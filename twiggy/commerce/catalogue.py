@@ -1,0 +1,179 @@
+"""Finding food: search with filters, and one restaurant's menu.
+
+Restaurant descriptions are left out of every result on purpose: some contain prompt injections, and these results
+are read by AI models.
+"""
+
+import re
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import false, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from twiggy.commerce.errors import NotFound
+from twiggy.commerce.eta import CITY_CENTRES, City, Point, distance_km, travel_minutes
+from twiggy.db.models import Dish, Restaurant, VegType
+
+
+class Cuisine(StrEnum):
+    BIRYANI = "Biryani"
+    CHINESE = "Chinese"
+    DESSERTS = "Desserts"
+    HEALTHY = "Healthy"
+    NORTH_INDIAN = "North Indian"
+    SEAFOOD = "Seafood"
+    SOUTH_INDIAN = "South Indian"
+    STREET_FOOD = "Street Food"
+
+
+class SearchFilters(BaseModel):
+    """Everything is optional. A dish must match all the filters that are given."""
+
+    model_config = ConfigDict(extra="forbid")  # a misspelt filter is an error, not silently ignored
+
+    dish: str | None = Field(None, max_length=100, description="Words in the dish name, e.g. 'paneer biryani'")
+    restaurant: str | None = Field(None, max_length=100, description="Words in the restaurant name")
+    cuisine: Cuisine | None = None
+    veg_only: bool = Field(False, description="Only vegetarian dishes (no egg, no meat)")
+    max_price: int | None = Field(None, gt=0, description="Highest price of one dish, in rupees")
+    min_rating: float | None = Field(None, ge=0, le=5, description="Lowest restaurant rating")
+    min_spice: int | None = Field(None, ge=0, le=5, description="0 is not spicy, 5 is the hottest")
+    max_spice: int | None = Field(None, ge=0, le=5, description="0 is not spicy, 5 is the hottest")
+    max_eta_minutes: int | None = Field(None, gt=0, description="Prep time plus travel time")
+    open_only: bool = Field(True, description="Leave out closed restaurants, which can't take orders")
+    sort: Literal["rating", "price", "eta"] = Field("rating", description="Best rated, cheapest or fastest first")
+    limit: int = Field(10, ge=1, le=20, description="How many restaurants to return")
+
+
+class DishInfo(BaseModel):
+    id: str
+    name: str
+    price: int
+    veg_type: VegType
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    rating: float
+    eta_minutes: int
+
+
+class RestaurantInfo(BaseModel):
+    id: str
+    name: str
+    city: str
+    cuisine: str
+    rating: float
+    is_open: bool
+    open_hours: str
+    distance_km: float
+
+
+class RestaurantMatch(RestaurantInfo):
+    matching_dishes: int  # how many dishes matched; `dishes` holds only the first few
+    dishes: list[DishInfo]
+
+
+class SearchResult(BaseModel):
+    matching_restaurants: int  # how many matched in all, even if `restaurants` was cut to the limit
+    restaurants: list[RestaurantMatch]
+
+
+class Menu(BaseModel):
+    restaurant: RestaurantInfo
+    dishes: list[DishInfo]
+
+
+DISHES_SHOWN = 5  # per restaurant, in search results; get_menu has them all
+
+
+def _name_has_words(column, text: str):
+    """Every word must start a word in the name, in any order; numbers must match exactly.
+
+    So 'biryanis' finds 'Paneer Biryani', but 'Dosa Junction 7' doesn't find 'Dosa Junction 97'.
+    """
+    words = re.findall(r"\w+", text.lower())  # letters and digits only, so the text can't act as a pattern
+    if not words:
+        return [false()]
+    # In a Postgres pattern, \m is the start of a word and \M the end.
+    return [column.regexp_match(rf"\m{w}\M" if w.isdigit() else rf"\m{w.removesuffix('s') if len(w) > 3 else w}", "i")
+            for w in words]
+
+
+def _dish_info(dish: Dish, travel: int) -> DishInfo:
+    return DishInfo(id=dish.id, name=dish.name, price=dish.price, veg_type=dish.veg_type,
+                    jain_friendly=dish.jain_friendly, spice_level=dish.spice_level, allergens=dish.allergens,
+                    rating=dish.rating, eta_minutes=dish.prep_minutes + travel)
+
+
+def _restaurant_fields(restaurant: Restaurant, km: float) -> dict:
+    return dict(id=restaurant.id, name=restaurant.name, city=restaurant.city, cuisine=restaurant.cuisine,
+                rating=restaurant.rating, is_open=restaurant.is_open, open_hours=restaurant.open_hours,
+                distance_km=round(km, 1))
+
+
+async def search_restaurants(db: AsyncSession, city: City, deliver_to: Point, filters: SearchFilters) -> SearchResult:
+    """Restaurants in the city that have at least one dish matching every filter, with those dishes."""
+    f = filters
+    query = select(Restaurant, Dish).join(Dish, Dish.restaurant_id == Restaurant.id).where(Restaurant.city == city)
+    if f.open_only:
+        query = query.where(Restaurant.is_open)
+    if f.dish:
+        query = query.where(*_name_has_words(Dish.name, f.dish))
+    if f.restaurant:
+        query = query.where(*_name_has_words(Restaurant.name, f.restaurant))
+    if f.cuisine:
+        query = query.where(Restaurant.cuisine == f.cuisine)
+    if f.veg_only:
+        query = query.where(Dish.veg_type == VegType.VEG)
+    if f.max_price is not None:
+        query = query.where(Dish.price <= f.max_price)
+    if f.min_rating is not None:
+        query = query.where(Restaurant.rating >= f.min_rating)
+    if f.min_spice is not None:
+        query = query.where(Dish.spice_level >= f.min_spice)
+    if f.max_spice is not None:
+        query = query.where(Dish.spice_level <= f.max_spice)
+
+    # Delivery time depends on where the user is, so it's worked out here. One city has at most 500 dishes.
+    found: dict[str, tuple[Restaurant, float, list[DishInfo]]] = {}
+    for restaurant, dish in await db.execute(query):
+        if restaurant.id not in found:
+            km = distance_km(Point(restaurant.lat, restaurant.lng), deliver_to)
+            found[restaurant.id] = (restaurant, km, [])
+        _, km, dishes = found[restaurant.id]
+        info = _dish_info(dish, travel_minutes(km))
+        if f.max_eta_minutes is None or info.eta_minutes <= f.max_eta_minutes:
+            dishes.append(info)
+
+    # Ids break ties, so the same search always gives the same order.
+    dish_order = {
+        "rating": lambda d: (-d.rating, d.id),
+        "price": lambda d: (d.price, d.id),
+        "eta": lambda d: (d.eta_minutes, d.id),
+    }[f.sort]
+    matches = []
+    for restaurant, km, dishes in found.values():
+        if dishes:
+            dishes.sort(key=dish_order)
+            matches.append(RestaurantMatch(**_restaurant_fields(restaurant, km), matching_dishes=len(dishes),
+                                           dishes=dishes[:DISHES_SHOWN]))
+    matches.sort(key={
+        "rating": lambda r: (-r.rating, r.id),
+        "price": lambda r: (r.dishes[0].price, r.id),
+        "eta": lambda r: (r.dishes[0].eta_minutes, r.id),
+    }[f.sort])
+    return SearchResult(matching_restaurants=len(matches), restaurants=matches[:f.limit])
+
+
+async def get_menu(db: AsyncSession, restaurant_id: str, deliver_to: Point | None = None) -> Menu:
+    """Every dish of one restaurant, open or closed. Without a delivery point, times are to its city's centre."""
+    restaurant = await db.get(Restaurant, restaurant_id)
+    if restaurant is None:
+        raise NotFound(f"There is no restaurant with id {restaurant_id}.")
+    deliver_to = deliver_to or CITY_CENTRES[City(restaurant.city)]
+    km = distance_km(Point(restaurant.lat, restaurant.lng), deliver_to)
+    dishes = await db.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id))
+    return Menu(restaurant=RestaurantInfo(**_restaurant_fields(restaurant, km)),
+                dishes=[_dish_info(dish, travel_minutes(km)) for dish in dishes])

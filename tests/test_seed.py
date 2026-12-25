@@ -1,9 +1,17 @@
 import json
 
-from sqlalchemy import func, select, update
+import pytest
+from sqlalchemy import delete, func, select, update
 
 from twiggy.db.models import Dish, Restaurant
 from twiggy.db.seed import DATASET, seed
+
+
+@pytest.fixture(autouse=True)
+async def empty_catalogue(db):
+    """The test database starts with the catalogue loaded; these tests need it empty."""
+    await db.execute(delete(Dish))
+    await db.execute(delete(Restaurant))
 
 
 async def count(db, table) -> int:
