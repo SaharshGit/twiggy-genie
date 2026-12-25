@@ -20,7 +20,9 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from twiggy.commerce import orders
 from twiggy.commerce.cart import CartLine, CartView, describe, locked_cart
+from twiggy.commerce.orders import OrderView
 from twiggy.db.models import Confirmation, Order, OrderItem, User
 from twiggy.errors import NotAllowed, ProfileIncomplete
 
@@ -42,19 +44,10 @@ class Preview(BaseModel):
     needs_second_yes: bool  # above ₹2,000: place_order will ask once more before it orders
 
 
-class PlacedOrder(BaseModel):
-    order_id: str
-    restaurant_name: str
-    items: list[CartLine]
-    total: int
-    address: str
-    eta_minutes: int
-
-
 class PlaceResult(BaseModel):
     status: Literal["placed", "confirm_again"]
     message: str
-    order: PlacedOrder | None = None  # only when placed
+    order: OrderView | None = None  # only when placed
     confirmation_id: str | None = None  # only when confirm_again: the id to use after the user's second yes
 
 
@@ -129,14 +122,12 @@ async def place_order(db: AsyncSession, user: User, confirmation_id: str) -> Pla
             message=f"NOT ordered yet. The total is ₹{cart.total}, above ₹{SECOND_YES_ABOVE}. Ask the user to confirm "
                     "this amount, and only after they say yes, place the order with this new confirmation id.")
 
-    order = Order(user_id=user.id, restaurant_id=cart.restaurant_id, confirmation_id=confirmation.id,
+    order = Order(user_id=user.id, restaurant=saved_cart.items[0].dish.restaurant, confirmation_id=confirmation.id,
                   total=cart.total, address=user.address, eta_minutes=cart.eta_minutes, placed_at=now,
                   items=[OrderItem(dish_id=line.dish_id, name=line.name, unit_price=line.unit_price,
                                    quantity=line.quantity) for line in cart.items])
     db.add(order)
     saved_cart.items.clear()
     await db.flush()
-    return PlaceResult(
-        status="placed", message=f"Ordered. It should arrive in about {cart.eta_minutes} minutes.",
-        order=PlacedOrder(order_id=str(order.id), restaurant_name=cart.restaurant_name, items=cart.items,
-                          total=cart.total, address=user.address, eta_minutes=cart.eta_minutes))
+    return PlaceResult(status="placed", order=orders.describe(order),
+                       message=f"Ordered. It should arrive in about {cart.eta_minutes} minutes.")
