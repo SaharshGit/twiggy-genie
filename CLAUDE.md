@@ -7,7 +7,7 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 ## How we work
 - Build in small stages. Explain each one, give exact test steps, then stop so the user can test it and ask questions.
 - One branch per stage: `sg/<number>-<name>`, e.g. `sg/01-skeleton`. Commit after the user has tested it.
-- Tell the user when a pull request is needed.
+- Tell the user when a pull request is needed, and give its title and description. Never merge one: the user does that.
 - This repo is public. Secrets go only in `.env` (git-ignored) and, once live, in Google Secret Manager.
 - build-social is a separate live site. Reuse its code by copying; never change that repo or its server from here.
 
