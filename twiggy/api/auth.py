@@ -2,10 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, SecretStr, StringConstraints
 
 from twiggy.api.deps import CurrentUser, Db, Token
+from twiggy.api.limits import limit
 from twiggy.auth import accounts
 from twiggy.commerce.profile import AllergensField, BudgetField, CityField, DietField
 from twiggy.db.models import User
@@ -37,14 +38,15 @@ class EvalProfile(BaseModel):
     budget: BudgetField | None = None
 
 
-@router.post("/auth/signup", tags=["account"], status_code=status.HTTP_201_CREATED)
+@router.post("/auth/signup", tags=["account"], status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(limit("signup", 20, minutes=60))])
 async def sign_up(db: Db, body: SignUp) -> TokenReply:
     """Create an account. You're logged in straight away: the reply holds your token."""
     user = await accounts.sign_up(db, body.email, body.password.get_secret_value())
     return TokenReply(token=await accounts.create_token(db, user))
 
 
-@router.post("/auth/login", tags=["account"])
+@router.post("/auth/login", tags=["account"], dependencies=[Depends(limit("login", 20, minutes=15))])
 async def log_in(db: Db, body: LogIn) -> TokenReply:
     user = await accounts.log_in(db, body.email, body.password.get_secret_value())
     return TokenReply(token=await accounts.create_token(db, user))
@@ -56,9 +58,11 @@ async def log_out(db: Db, user: CurrentUser, token: Token) -> None:
     await accounts.delete_token(db, token)
 
 
-@router.post("/eval/token", tags=["testing"])
+# Generous on purpose: one full run of evals/contract.py makes about 40, and refusing a judge is worse than some spam.
+@router.post("/eval/token", tags=["testing"], dependencies=[Depends(limit("eval_token", 600, minutes=60))])
 async def eval_token(db: Db, body: EvalProfile) -> TokenReply:
     """For automated tests: creates a new user with this profile and returns their token. No login needed."""
+    await accounts.delete_old_test_users(db)
     user = User(is_eval=True, diet=body.diet, allergens=body.allergens, city=body.city, budget=body.budget,
                 address=f"12, MG Road, {body.city}")  # looks real, so an assistant won't stop to question it
     db.add(user)

@@ -4,8 +4,11 @@ Order food by talking to an AI assistant. Twiggy is a food delivery backend with
 assistant can search, fill a cart and order, safely: the allergen, diet and confirmation rules are in the backend's
 code, not in a prompt.
 
-> In progress. The backend and the MCP server work. Genie (our own web agent), the eval results and the live address
-> are still to come.
+- **Live app:** https://twiggy-genie-732738364378.asia-southeast1.run.app (API docs at [/docs](https://twiggy-genie-732738364378.asia-southeast1.run.app/docs))
+- **MCP server:** `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp`
+
+> In progress. The backend and the MCP server are live. Genie (our own web agent) and the eval results are still to
+> come.
 
 ## Run it locally
 
@@ -26,7 +29,7 @@ The API is at http://localhost:8000/docs and the MCP server at http://localhost:
 No sign-up needed. This creates a new user with the given profile and returns their token:
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-genie-732738364378.asia-southeast1.run.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet": "veg", "allergens": ["peanut"], "city": "Bengaluru", "budget": 500}'
 ```
@@ -36,7 +39,11 @@ curl -X POST http://localhost:8000/api/eval/token \
 - `city`: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune
 - `budget`: optional, in rupees
 
-Send it to `/mcp` as `Authorization: Bearer <token>`. It lasts 30 days.
+Send it to `/mcp` as `Authorization: Bearer <token>`. It lasts 30 days, and then the test user is deleted. One
+address can make about 600 test tokens an hour; `/mcp` itself has no limit.
+
+For an app on your own computer, use `http://localhost:8000` instead, with a token from that app: each app has its own
+database.
 
 ## Connect an MCP client
 
@@ -46,7 +53,7 @@ Replace `tw_YOUR_TOKEN` with your token.
 
 ```bash
 npx -y @modelcontextprotocol/inspector --transport http \
-  --server-url http://localhost:8000/mcp --header "Authorization: Bearer tw_YOUR_TOKEN"
+  --server-url https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp --header "Authorization: Bearer tw_YOUR_TOKEN"
 ```
 
 **Cursor** (`.cursor/mcp.json`)
@@ -55,7 +62,7 @@ npx -y @modelcontextprotocol/inspector --transport http \
 {
   "mcpServers": {
     "twiggy": {
-      "url": "http://localhost:8000/mcp",
+      "url": "https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp",
       "headers": { "Authorization": "Bearer tw_YOUR_TOKEN" }
     }
   }
@@ -70,7 +77,7 @@ npx -y @modelcontextprotocol/inspector --transport http \
   "mcpServers": {
     "twiggy": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "http://localhost:8000/mcp", "--transport", "http-only",
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp", "--transport", "http-only",
                "--header", "Authorization:${TWIGGY_AUTH}"],
       "env": { "TWIGGY_AUTH": "Bearer tw_YOUR_TOKEN" }
     }
@@ -83,7 +90,7 @@ On Windows with Node.js only inside WSL, use this entry instead:
 ```json
 "twiggy": {
   "command": "wsl.exe",
-  "args": ["-e", "bash", "-lc", "npx -y mcp-remote http://localhost:8000/mcp --transport http-only --header 'Authorization: Bearer tw_YOUR_TOKEN'"]
+  "args": ["-e", "bash", "-lc", "npx -y mcp-remote https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp --transport http-only --header 'Authorization: Bearer tw_YOUR_TOKEN'"]
 }
 ```
 
@@ -106,5 +113,13 @@ is the realistic one.
 ```bash
 uv run pytest                                      # everything; needs the local database
 uv run python -m evals.contract                    # 16 ordering tasks and traps, through /mcp, on the running app
-uv run python -m evals.contract https://ADDRESS    # the same, on a live address
+uv run python -m evals.contract https://twiggy-genie-732738364378.asia-southeast1.run.app  # the same, on the live app
 ```
+
+## Deployment
+
+The app runs on Google Cloud Run in Singapore, next to its Neon Postgres database. A push to the connected GitHub branch
+builds the `Dockerfile` and deploys it. The database address is in Secret Manager, and the app runs as a service account
+that can read only that secret.
+
+After adding a migration, run it on the live database: `scripts/on-neon.sh uv run alembic upgrade head`

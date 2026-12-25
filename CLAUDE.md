@@ -6,8 +6,7 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 
 ## How we work
 - Build in small stages. Explain each one, give exact test steps, then stop so the user can test it and ask questions.
-- One branch per feature, e.g. `feature/mcp`, with one commit per part, made after the user has tested that part.
-  One pull request per feature. (Stages 1 to 9 used `sg/<number>-<name>` branches.)
+- One branch and one pull request per piece of work, with one commit per part, made after the user has tested it.
 - Tell the user when a pull request is needed, and give its title and description. Never merge one: the user does that.
 - This repo is public. Secrets go only in `.env` (git-ignored) and, once live, in Google Secret Manager.
 - build-social is a separate live site. Reuse its code by copying; never change that repo or its server from here.
@@ -16,7 +15,10 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - One FastAPI service: REST at `/api`, MCP at `/mcp`, and the React app.
 - All business rules live in `twiggy/commerce/`. The REST routes, MCP tools and Genie contain none.
 - Genie reaches commerce only through `/mcp`, with the user's own token, like any other MCP client.
-- Hosting: Cloud Run plus Neon Postgres. Local development uses Postgres in Docker.
+- Hosting: Cloud Run plus Neon Postgres, both in Singapore. Local development uses Postgres in Docker.
+- Live at https://twiggy-genie-732738364378.asia-southeast1.run.app. A push to the branch connected in Cloud Build deploys it.
+- The user runs Google Cloud changes themselves: give the steps, and use `gcloud` only to look, always with
+  `--project=twiggy-genie-518818` (the default project is build-social).
 - The live app must run unattended for about a month of judging.
 
 ## Rules that must hold
@@ -37,5 +39,6 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 ## Commands
 - Local database: `docker compose up -d` (port 5433), then `uv run alembic upgrade head` and `uv run python -m twiggy.db.seed`
 - After changing `twiggy/db/models.py`: `uv run alembic revision --autogenerate -m "what changed"`, then read the file it made
+- On the live database, e.g. for a migration, which a deployment does not run: `scripts/on-neon.sh <command>`
 - Run: `uv run uvicorn twiggy.main:app --reload`, then open http://localhost:8000/docs
 - Test: `uv run pytest`. Against a running app, local or live: `uv run python -m evals.contract [address]`
