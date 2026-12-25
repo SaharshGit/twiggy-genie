@@ -133,7 +133,7 @@ class Cart(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
 
-    items: Mapped[list["CartItem"]] = relationship(cascade="all, delete-orphan", order_by="CartItem.added_at")
+    items: Mapped[list["CartItem"]] = relationship(cascade="all, delete-orphan", order_by="CartItem.added_at, CartItem.dish_id")
 
 
 class CartItem(Base):
