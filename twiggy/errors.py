@@ -13,6 +13,10 @@ class NotFound(TwiggyError):
     pass
 
 
+class NotAllowed(TwiggyError):
+    """A rule forbids it: safety, a closed restaurant, a cart limit."""
+
+
 class ProfileIncomplete(TwiggyError):
     pass
 
