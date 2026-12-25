@@ -6,9 +6,11 @@ Run it locally:  uv run uvicorn twiggy.main:app --reload
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
-from twiggy.api import health
+from twiggy.api import health, restaurants
+from twiggy.commerce.errors import NotFound
 from twiggy.config import get_settings
 
 
@@ -20,3 +22,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Twiggy", lifespan=lifespan)
 app.include_router(health.router, prefix="/api")
+app.include_router(restaurants.router, prefix="/api")
+
+
+@app.exception_handler(NotFound)
+async def not_found(request: Request, error: NotFound) -> JSONResponse:
+    return JSONResponse({"detail": error.message}, status_code=404)
