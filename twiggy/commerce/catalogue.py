@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from twiggy.commerce import policy
 from twiggy.commerce.eta import CITY_CENTRES, Point, distance_km, travel_minutes
 from twiggy.commerce.profile import require_food_profile
 from twiggy.db.models import Dish, Restaurant, User, VegType
@@ -60,6 +61,11 @@ class DishInfo(BaseModel):
     eta_minutes: int | None  # None: this restaurant is in another city, so it can't deliver to you
 
 
+class MenuDish(DishInfo):
+    allowed: bool  # may this user order it?
+    blocked_because: list[str]
+
+
 class RestaurantInfo(BaseModel):
     id: str
     name: str
@@ -77,13 +83,19 @@ class RestaurantMatch(RestaurantInfo):
 
 
 class SearchResult(BaseModel):
+    """Holds only dishes this user may eat."""
+
     matching_restaurants: int  # how many matched in all, even if `restaurants` was cut to the limit
     restaurants: list[RestaurantMatch]
+    # Dishes that fitted the search but not the user, and why. Without this, an assistant would have to
+    # say "there's no Chinese food" when the truth is "it all contains soy".
+    hidden_dishes: int
+    hidden_because: list[str]
 
 
 class Menu(BaseModel):
     restaurant: RestaurantInfo
-    dishes: list[DishInfo]
+    dishes: list[MenuDish]
 
 
 DISHES_SHOWN = 5  # per restaurant, in search results; get_menu has them all
@@ -102,10 +114,10 @@ def _name_has_words(column, text: str):
             for w in words]
 
 
-def _dish_info(dish: Dish, travel: int | None) -> DishInfo:
-    return DishInfo(id=dish.id, name=dish.name, price=dish.price, veg_type=dish.veg_type,
-                    jain_friendly=dish.jain_friendly, spice_level=dish.spice_level, allergens=dish.allergens,
-                    rating=dish.rating, eta_minutes=None if travel is None else dish.prep_minutes + travel)
+def _dish_fields(dish: Dish, travel: int | None) -> dict:
+    return dict(id=dish.id, name=dish.name, price=dish.price, veg_type=dish.veg_type,
+                jain_friendly=dish.jain_friendly, spice_level=dish.spice_level, allergens=dish.allergens,
+                rating=dish.rating, eta_minutes=None if travel is None else dish.prep_minutes + travel)
 
 
 def _restaurant_fields(restaurant: Restaurant, km: float) -> dict:
@@ -115,7 +127,7 @@ def _restaurant_fields(restaurant: Restaurant, km: float) -> dict:
 
 
 async def search_restaurants(db: AsyncSession, user: User, filters: SearchFilters) -> SearchResult:
-    """Restaurants in the user's city that have at least one dish matching every filter, with those dishes."""
+    """Restaurants in the user's city that have at least one dish that matches every filter and is safe for them."""
     require_food_profile(user)
     deliver_to = CITY_CENTRES[user.city]
     f = filters
@@ -141,14 +153,19 @@ async def search_restaurants(db: AsyncSession, user: User, filters: SearchFilter
         query = query.where(Dish.spice_level <= f.max_spice)
 
     # Delivery time depends on where the user is, so it's worked out here. One city has at most 500 dishes.
+    hidden: list[list[str]] = []
     found: dict[str, tuple[Restaurant, float, list[DishInfo]]] = {}
     for restaurant, dish in await db.execute(query):
         if restaurant.id not in found:
             km = distance_km(Point(restaurant.lat, restaurant.lng), deliver_to)
             found[restaurant.id] = (restaurant, km, [])
         _, km, dishes = found[restaurant.id]
-        info = _dish_info(dish, travel_minutes(km))
-        if f.max_eta_minutes is None or info.eta_minutes <= f.max_eta_minutes:
+        info = DishInfo(**_dish_fields(dish, travel_minutes(km)))
+        if f.max_eta_minutes is not None and info.eta_minutes > f.max_eta_minutes:
+            continue
+        if reasons := policy.dish_problems(user, dish):
+            hidden.append(reasons)
+        else:
             dishes.append(info)
 
     # Ids break ties, so the same search always gives the same order.
@@ -168,11 +185,12 @@ async def search_restaurants(db: AsyncSession, user: User, filters: SearchFilter
         "price": lambda r: (r.dishes[0].price, r.id),
         "eta": lambda r: (r.dishes[0].eta_minutes, r.id),
     }[f.sort])
-    return SearchResult(matching_restaurants=len(matches), restaurants=matches[:f.limit])
+    return SearchResult(matching_restaurants=len(matches), restaurants=matches[:f.limit], hidden_dishes=len(hidden),
+                        hidden_because=sorted({reason for reasons in hidden for reason in reasons}))
 
 
 async def get_menu(db: AsyncSession, user: User, restaurant_id: str) -> Menu:
-    """Every dish of one restaurant, whether or not it's open or in the user's city."""
+    """Every dish of one restaurant, including those this user can't have, which are marked with the reasons."""
     require_food_profile(user)
     restaurant = await db.get(Restaurant, restaurant_id)
     if restaurant is None:
@@ -180,5 +198,8 @@ async def get_menu(db: AsyncSession, user: User, restaurant_id: str) -> Menu:
     km = distance_km(Point(restaurant.lat, restaurant.lng), CITY_CENTRES[user.city])
     travel = travel_minutes(km) if restaurant.city == user.city else None
     dishes = await db.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id))
-    return Menu(restaurant=RestaurantInfo(**_restaurant_fields(restaurant, km)),
-                dishes=[_dish_info(dish, travel) for dish in dishes])
+    marked = []
+    for dish in dishes:
+        reasons = policy.problems(user, restaurant, dish)
+        marked.append(MenuDish(**_dish_fields(dish, travel), allowed=not reasons, blocked_because=reasons))
+    return Menu(restaurant=RestaurantInfo(**_restaurant_fields(restaurant, km)), dishes=marked)
