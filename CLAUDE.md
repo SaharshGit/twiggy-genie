@@ -34,7 +34,7 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - Some sample intents can't be met from the data (e.g. 5, 15, 20, 29, 34). The right answer is an honest "not available".
 
 ## Commands
-- Local database: `docker compose up -d` (port 5433), then `uv run alembic upgrade head`
+- Local database: `docker compose up -d` (port 5433), then `uv run alembic upgrade head` and `uv run python -m twiggy.db.seed`
 - After changing `twiggy/db/models.py`: `uv run alembic revision --autogenerate -m "what changed"`, then read the file it made
 - Run: `uv run uvicorn twiggy.main:app --reload`, then open http://localhost:8000/docs
 - Test: `uv run pytest`
