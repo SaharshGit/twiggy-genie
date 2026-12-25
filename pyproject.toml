@@ -9,6 +9,7 @@ dependencies = [
     "argon2-cffi>=25.1.0",
     "asyncpg>=0.32.0",
     "fastapi>=0.168.4",
+    "fastmcp>=4.2.11",
     "pydantic-settings>=2.16.4",
     "sqlalchemy[asyncio]>=2.1.10",
     "uvicorn[standard]>=0.58.0",

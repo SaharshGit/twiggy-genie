@@ -5,11 +5,16 @@ migrations, so the tests also prove that the migrations work. Your development d
 """
 
 import asyncio
+import socket
+import threading
+import time
 
 import httpx
 import pytest
+import uvicorn
 from alembic import command
 from alembic.config import Config
+from fastmcp import Client
 from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -84,5 +89,45 @@ def new_user(client):
         response = await client.post("/api/eval/token", json=body)
         assert response.status_code == 200, response.text
         return {"Authorization": f"Bearer {response.json()['token']}"}
+
+    return create
+
+
+@pytest.fixture(scope="session")
+def server_url(database_url):
+    """The whole app on a real port, for tests that connect the way an MCP client does. It uses the test database."""
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 20
+    while not server.started:
+        assert thread.is_alive() and time.monotonic() < deadline, "the test server didn't start"
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(timeout=10)
+
+
+@pytest.fixture
+def connect(server_url):
+    """`async with connect(await token(diet="veg")) as mcp:` is what the judges' script does."""
+
+    def make(token: str) -> Client:
+        return Client(f"{server_url}/mcp", auth=token)
+
+    return make
+
+
+@pytest.fixture
+def token(server_url):
+    async def create(**profile) -> str:
+        body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | profile
+        async with httpx.AsyncClient() as http:
+            response = await http.post(f"{server_url}/api/eval/token", json=body)
+        assert response.status_code == 200, response.text
+        return response.json()["token"]
 
     return create

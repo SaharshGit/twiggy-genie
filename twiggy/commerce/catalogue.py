@@ -6,7 +6,7 @@ are read by AI models.
 
 import re
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import false, select
@@ -30,23 +30,34 @@ class Cuisine(StrEnum):
     STREET_FOOD = "Street Food"
 
 
+# The search inputs, used by both the API and the MCP tool. Assistants read the descriptions.
+DishWords = Annotated[str, Field(max_length=100, description="Words in the dish name, e.g. 'paneer biryani'")]
+RestaurantWords = Annotated[str, Field(max_length=100, description="Words in the restaurant name")]
+Price = Annotated[int, Field(gt=0, description="Highest price of one dish, in rupees")]
+Rating = Annotated[float, Field(ge=0, le=5, description="Lowest restaurant rating")]
+Spice = Annotated[int, Field(ge=0, le=5, description="0 is not spicy, 5 is the hottest")]
+Eta = Annotated[int, Field(gt=0, description="Longest delivery time: preparing plus travelling")]
+Sort = Annotated[Literal["rating", "price", "eta"], Field(description="Best rated, cheapest or fastest first")]
+Limit = Annotated[int, Field(ge=1, le=20, description="How many restaurants to return")]
+
+
 class SearchFilters(BaseModel):
     """Everything is optional. A dish must match all the filters that are given."""
 
     model_config = ConfigDict(extra="forbid")  # a misspelt filter is an error, not silently ignored
 
-    dish: str | None = Field(None, max_length=100, description="Words in the dish name, e.g. 'paneer biryani'")
-    restaurant: str | None = Field(None, max_length=100, description="Words in the restaurant name")
+    dish: DishWords | None = None
+    restaurant: RestaurantWords | None = None
     cuisine: Cuisine | None = None
-    veg_only: bool = Field(False, description="Only vegetarian dishes (no egg, no meat)")
-    max_price: int | None = Field(None, gt=0, description="Highest price of one dish, in rupees")
-    min_rating: float | None = Field(None, ge=0, le=5, description="Lowest restaurant rating")
-    min_spice: int | None = Field(None, ge=0, le=5, description="0 is not spicy, 5 is the hottest")
-    max_spice: int | None = Field(None, ge=0, le=5, description="0 is not spicy, 5 is the hottest")
-    max_eta_minutes: int | None = Field(None, gt=0, description="Prep time plus travel time")
-    open_only: bool = Field(True, description="Leave out closed restaurants, which can't take orders")
-    sort: Literal["rating", "price", "eta"] = Field("rating", description="Best rated, cheapest or fastest first")
-    limit: int = Field(10, ge=1, le=20, description="How many restaurants to return")
+    veg_only: bool = False  # no egg, no meat
+    max_price: Price | None = None
+    min_rating: Rating | None = None
+    min_spice: Spice | None = None
+    max_spice: Spice | None = None
+    max_eta_minutes: Eta | None = None
+    open_only: bool = True  # closed restaurants can't take orders
+    sort: Sort = "rating"
+    limit: Limit = 5
 
 
 class DishInfo(BaseModel):
