@@ -1,0 +1,23 @@
+# Local development database. Start: docker compose up -d   Stop: docker compose down
+# (Data survives "down"; "docker compose down -v" deletes it.) The live app uses Neon instead.
+
+services:
+  postgres:
+    image: postgres:17-alpine # use the same major version on Neon
+    environment:
+      POSTGRES_USER: twiggy
+      POSTGRES_DB: twiggy
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      # 127.0.0.1: reachable only from this laptop. 5433, because build-social's database uses 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twiggy -d twiggy"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

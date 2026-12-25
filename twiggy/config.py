@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # SecretStr prints as "**********", so a key can't leak through a log line.
+    database_url: SecretStr  # no default: the app won't start without it
     sarvam_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
 
