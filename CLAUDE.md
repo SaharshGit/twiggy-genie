@@ -38,4 +38,4 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - Local database: `docker compose up -d` (port 5433), then `uv run alembic upgrade head` and `uv run python -m twiggy.db.seed`
 - After changing `twiggy/db/models.py`: `uv run alembic revision --autogenerate -m "what changed"`, then read the file it made
 - Run: `uv run uvicorn twiggy.main:app --reload`, then open http://localhost:8000/docs
-- Test: `uv run pytest`
+- Test: `uv run pytest`. Against a running app, local or live: `uv run python -m evals.contract [address]`

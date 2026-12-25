@@ -117,6 +117,7 @@ async def preview_order() -> Preview:
     """Show exactly what would be ordered from the cart, and get a confirmation_id. This does NOT order anything.
 
     Show the user the items, total, address, delivery time and any warnings, then stop and wait for their answer.
+    The address is the one saved in the user's Twiggy profile. If they want another, they must change it there first.
     The id lasts 10 minutes, and stops working if the cart or address changes.
     """
     async with caller() as (db, user):
