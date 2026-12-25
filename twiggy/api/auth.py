@@ -60,7 +60,7 @@ async def log_out(db: Db, user: CurrentUser, token: Token) -> None:
 async def eval_token(db: Db, body: EvalProfile) -> TokenReply:
     """For automated tests: creates a new user with this profile and returns their token. No login needed."""
     user = User(is_eval=True, diet=body.diet, allergens=body.allergens, city=body.city, budget=body.budget,
-                address=f"Test address, {body.city}")
+                address=f"12, MG Road, {body.city}")  # looks real, so an assistant won't stop to question it
     db.add(user)
     await db.flush()
     return TokenReply(token=await accounts.create_token(db, user))

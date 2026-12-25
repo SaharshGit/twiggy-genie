@@ -39,6 +39,7 @@ class Preview(BaseModel):
     items: list[CartLine]
     total: int
     address: str
+    address_note: str = "This is the address saved in the user's Twiggy profile. It can only be changed there."
     eta_minutes: int
     warnings: list[str]  # tell the user about these before they say yes
     needs_second_yes: bool  # above ₹2,000: place_order will ask once more before it orders

@@ -60,14 +60,15 @@ async def test_preview_then_place(db, shop):
     await shop.start(2, budget=500)
     preview = (await shop.preview()).json()
     assert (preview["total"], preview["eta_minutes"], preview["warnings"]) == (184, 22, [])
-    assert preview["address"] == "Test address, Bengaluru"
+    assert preview["address"] == "12, MG Road, Bengaluru"
+    assert "Twiggy profile" in preview["address_note"]
     assert await orders(db) == 0  # a preview orders nothing
 
     placed = (await shop.place(preview["confirmation_id"])).json()
     assert placed["status"] == "placed"
     assert placed["order"]["total"] == 184
     order = await db.scalar(select(Order))
-    assert (str(order.id), order.total, order.address) == (placed["order"]["order_id"], 184, "Test address, Bengaluru")
+    assert (str(order.id), order.total, order.address) == (placed["order"]["order_id"], 184, "12, MG Road, Bengaluru")
     item = await db.scalar(select(OrderItem))
     assert (item.dish_id, item.unit_price, item.quantity) == (PANI_PURI, 92, 2)
     assert (await shop.cart())["items"] == []
