@@ -9,9 +9,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from twiggy.api import health, restaurants
-from twiggy.commerce.errors import NotFound
+from twiggy.api import auth, health, profile, restaurants
 from twiggy.config import get_settings
+from twiggy.errors import EmailTaken, NotFound, ProfileIncomplete, TwiggyError, WrongLogin
 
 
 @asynccontextmanager
@@ -21,10 +21,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Twiggy", lifespan=lifespan)
-app.include_router(health.router, prefix="/api")
-app.include_router(restaurants.router, prefix="/api")
+for part in (health, auth, profile, restaurants):
+    app.include_router(part.router, prefix="/api")
+
+HTTP_STATUS = {NotFound: 404, ProfileIncomplete: 409, EmailTaken: 409, WrongLogin: 401}
 
 
-@app.exception_handler(NotFound)
-async def not_found(request: Request, error: NotFound) -> JSONResponse:
-    return JSONResponse({"detail": error.message}, status_code=404)
+@app.exception_handler(TwiggyError)
+async def explain(request: Request, error: TwiggyError) -> JSONResponse:
+    return JSONResponse({"detail": error.message}, status_code=HTTP_STATUS.get(type(error), 400))

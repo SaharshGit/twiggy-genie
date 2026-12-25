@@ -73,3 +73,16 @@ async def client(db):
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as http:
         yield http
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def new_user(client):
+    """`headers = await new_user(diet="jain")` creates a user the way the judges' tests do."""
+
+    async def create(**profile) -> dict[str, str]:
+        body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | profile
+        response = await client.post("/api/eval/token", json=body)
+        assert response.status_code == 200, response.text
+        return {"Authorization": f"Bearer {response.json()['token']}"}
+
+    return create

@@ -27,7 +27,7 @@ class City(StrEnum):
     PUNE = "Pune"
 
 
-# Used when we know a user's city but not their exact address.
+# Where we deliver to: turning a typed address into a point on the map would need an outside service.
 CITY_CENTRES = {
     City.BENGALURU: Point(12.968, 77.587),
     City.MUMBAI: Point(19.059, 72.878),

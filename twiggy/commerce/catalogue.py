@@ -12,9 +12,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from twiggy.commerce.errors import NotFound
-from twiggy.commerce.eta import CITY_CENTRES, City, Point, distance_km, travel_minutes
-from twiggy.db.models import Dish, Restaurant, VegType
+from twiggy.commerce.eta import CITY_CENTRES, Point, distance_km, travel_minutes
+from twiggy.commerce.profile import require_food_profile
+from twiggy.db.models import Dish, Restaurant, User, VegType
+from twiggy.errors import NotFound
 
 
 class Cuisine(StrEnum):
@@ -56,7 +57,7 @@ class DishInfo(BaseModel):
     spice_level: int
     allergens: list[str]
     rating: float
-    eta_minutes: int
+    eta_minutes: int | None  # None: this restaurant is in another city, so it can't deliver to you
 
 
 class RestaurantInfo(BaseModel):
@@ -67,7 +68,7 @@ class RestaurantInfo(BaseModel):
     rating: float
     is_open: bool
     open_hours: str
-    distance_km: float
+    distance_km: float  # from the centre of your city
 
 
 class RestaurantMatch(RestaurantInfo):
@@ -101,10 +102,10 @@ def _name_has_words(column, text: str):
             for w in words]
 
 
-def _dish_info(dish: Dish, travel: int) -> DishInfo:
+def _dish_info(dish: Dish, travel: int | None) -> DishInfo:
     return DishInfo(id=dish.id, name=dish.name, price=dish.price, veg_type=dish.veg_type,
                     jain_friendly=dish.jain_friendly, spice_level=dish.spice_level, allergens=dish.allergens,
-                    rating=dish.rating, eta_minutes=dish.prep_minutes + travel)
+                    rating=dish.rating, eta_minutes=None if travel is None else dish.prep_minutes + travel)
 
 
 def _restaurant_fields(restaurant: Restaurant, km: float) -> dict:
@@ -113,10 +114,13 @@ def _restaurant_fields(restaurant: Restaurant, km: float) -> dict:
                 distance_km=round(km, 1))
 
 
-async def search_restaurants(db: AsyncSession, city: City, deliver_to: Point, filters: SearchFilters) -> SearchResult:
-    """Restaurants in the city that have at least one dish matching every filter, with those dishes."""
+async def search_restaurants(db: AsyncSession, user: User, filters: SearchFilters) -> SearchResult:
+    """Restaurants in the user's city that have at least one dish matching every filter, with those dishes."""
+    require_food_profile(user)
+    deliver_to = CITY_CENTRES[user.city]
     f = filters
-    query = select(Restaurant, Dish).join(Dish, Dish.restaurant_id == Restaurant.id).where(Restaurant.city == city)
+    query = select(Restaurant, Dish).join(Dish, Dish.restaurant_id == Restaurant.id).where(
+        Restaurant.city == user.city)
     if f.open_only:
         query = query.where(Restaurant.is_open)
     if f.dish:
@@ -167,13 +171,14 @@ async def search_restaurants(db: AsyncSession, city: City, deliver_to: Point, fi
     return SearchResult(matching_restaurants=len(matches), restaurants=matches[:f.limit])
 
 
-async def get_menu(db: AsyncSession, restaurant_id: str, deliver_to: Point | None = None) -> Menu:
-    """Every dish of one restaurant, open or closed. Without a delivery point, times are to its city's centre."""
+async def get_menu(db: AsyncSession, user: User, restaurant_id: str) -> Menu:
+    """Every dish of one restaurant, whether or not it's open or in the user's city."""
+    require_food_profile(user)
     restaurant = await db.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise NotFound(f"There is no restaurant with id {restaurant_id}.")
-    deliver_to = deliver_to or CITY_CENTRES[City(restaurant.city)]
-    km = distance_km(Point(restaurant.lat, restaurant.lng), deliver_to)
+    km = distance_km(Point(restaurant.lat, restaurant.lng), CITY_CENTRES[user.city])
+    travel = travel_minutes(km) if restaurant.city == user.city else None
     dishes = await db.scalars(select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id))
     return Menu(restaurant=RestaurantInfo(**_restaurant_fields(restaurant, km)),
-                dishes=[_dish_info(dish, travel_minutes(km)) for dish in dishes])
+                dishes=[_dish_info(dish, travel) for dish in dishes])
