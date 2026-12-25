@@ -84,7 +84,8 @@ async def test_find_a_restaurant_by_name(search):
 
 
 async def test_nothing_found_is_an_empty_list(search):
-    assert await search(city="Pune", dish="paneer biryani") == {"matching_restaurants": 0, "restaurants": []}
+    nothing = {"matching_restaurants": 0, "restaurants": [], "hidden_dishes": 0, "hidden_because": []}
+    assert await search(city="Pune", dish="paneer biryani") == nothing
     assert (await search(city="Pune", dish="%"))["matching_restaurants"] == 0
 
 
