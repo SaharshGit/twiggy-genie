@@ -1,0 +1,10 @@
+# Leave out everything except what is listed, so .env or a new private file can't end up in the image by accident.
+*
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!migrations
+!dataset
+!twiggy
+**/__pycache__
+**/.env*

@@ -19,5 +19,18 @@ services:
       timeout: 3s
       retries: 10
 
+  # Our own image, to check it before it goes to Cloud Run: docker compose --profile app up --build app
+  # Then open http://localhost:8080/docs. A plain "docker compose up -d" starts only the database.
+  app:
+    build: .
+    profiles: [app]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://twiggy:${POSTGRES_PASSWORD}@postgres:5432/twiggy
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
