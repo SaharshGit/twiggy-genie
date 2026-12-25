@@ -41,7 +41,9 @@ async def test_any_public_address_is_accepted(server_url, token):
 async def test_every_tool_is_described_and_typed(connect, token):
     async with connect(await token()) as mcp:
         tools = {tool.name: tool for tool in await mcp.list_tools()}
-    assert {"search_restaurants", "get_menu", "view_cart", "track_order"} <= set(tools)
+    assert set(tools) == {"search_restaurants", "get_menu", "add_to_cart", "update_cart_item", "view_cart",
+                          "preview_order", "place_order", "track_order", "cancel_order"}
+    assert tools["place_order"].input_schema["required"] == ["confirmation_id"]
     for tool in tools.values():
         assert tool.description and tool.input_schema and tool.output_schema, tool.name
         assert not {"user", "user_id", "address", "allergens", "diet"} & set(tool.input_schema["properties"]), tool.name

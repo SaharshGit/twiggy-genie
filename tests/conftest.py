@@ -112,7 +112,17 @@ def server_url(database_url):
 
 
 @pytest.fixture
-def connect(server_url):
+async def leave_no_users(database_url):
+    """The real server really saves, so nothing is undone automatically. Deleting users deletes all that's theirs."""
+    yield
+    engine = create_async_engine(database_url, poolclass=NullPool)
+    async with engine.begin() as conn:
+        await conn.execute(text("DELETE FROM users"))
+    await engine.dispose()
+
+
+@pytest.fixture
+def connect(server_url, leave_no_users):
     """`async with connect(await token(diet="veg")) as mcp:` is what the judges' script does."""
 
     def make(token: str) -> Client:
@@ -122,7 +132,7 @@ def connect(server_url):
 
 
 @pytest.fixture
-def token(server_url):
+def token(server_url, leave_no_users):
     async def create(**profile) -> str:
         body = {"diet": "nonveg", "allergens": [], "city": "Bengaluru"} | profile
         async with httpx.AsyncClient() as http:
