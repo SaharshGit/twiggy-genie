@@ -11,8 +11,16 @@ RESTAURANTS = {r["id"]: r for r in json.loads((DATASET / "restaurants.json").rea
 DISHES = {d["id"]: d for d in json.loads((DATASET / "dishes.json").read_text(encoding="utf-8"))}
 
 
-async def search(client, **params):
-    response = await client.get("/api/restaurants", params={"limit": 20, **params})
+@pytest.fixture
+def search(client, new_user):
+    async def run(city, **params):
+        return await _search(client, await new_user(city=city), **params)
+
+    return run
+
+
+async def _search(client, headers, **params):
+    response = await client.get("/api/restaurants", params={"limit": 20, **params}, headers=headers)
     assert response.status_code == 200, response.text
     return response.json()
 
@@ -40,7 +48,7 @@ FILTERS = [
 
 @pytest.mark.parametrize("city", ["Bengaluru", "Delhi"])
 @pytest.mark.parametrize("params, rule", FILTERS, ids=lambda v: "+".join(v) or "none" if isinstance(v, dict) else "")
-async def test_filters_find_exactly_the_right_dishes(client, city, params, rule):
+async def test_filters_find_exactly_the_right_dishes(search, city, params, rule):
     expected = {}
     for d in DISHES.values():
         r = RESTAURANTS[d["restaurant_id"]]
@@ -48,7 +56,7 @@ async def test_filters_find_exactly_the_right_dishes(client, city, params, rule)
             expected[r["id"]] = expected.get(r["id"], 0) + 1
     assert expected, "this case tests nothing: no dish in the dataset matches"
 
-    result = await search(client, city=city, **params)
+    result = await search(city=city, **params)
     assert {r["id"]: r["matching_dishes"] for r in result["restaurants"]} == expected
     assert result["matching_restaurants"] == len(expected)
     for r in result["restaurants"]:
@@ -57,59 +65,66 @@ async def test_filters_find_exactly_the_right_dishes(client, city, params, rule)
             assert d["eta_minutes"] == eta(DISHES[d["id"]])
 
 
-async def test_closed_restaurants_are_hidden_unless_asked_for(client):
-    assert "R013" not in {r["id"] for r in (await search(client, city="Bengaluru"))["restaurants"]}
-    everything = await search(client, city="Bengaluru", open_only=False)
+async def test_closed_restaurants_are_hidden_unless_asked_for(search):
+    assert "R013" not in {r["id"] for r in (await search(city="Bengaluru"))["restaurants"]}
+    everything = await search(city="Bengaluru", open_only=False)
     assert {r["id"]: r["is_open"] for r in everything["restaurants"]}["R013"] is False
 
 
-async def test_dish_words_match_the_dish_not_the_restaurant(client):
+async def test_dish_words_match_the_dish_not_the_restaurant(search):
     # "Dosa Junction 7" sells desserts, so a search for dosa must not return it.
-    result = await search(client, city="Bengaluru", dish="dosas")
+    result = await search(city="Bengaluru", dish="dosas")
     names = [d["name"] for r in result["restaurants"] for d in r["dishes"]]
     assert names and all("Dosa" in name for name in names)
 
 
-async def test_find_a_restaurant_by_name(client):
-    result = await search(client, city="Bengaluru", restaurant="dosa junction 7")
+async def test_find_a_restaurant_by_name(search):
+    result = await search(city="Bengaluru", restaurant="dosa junction 7")
     assert [r["id"] for r in result["restaurants"]] == ["R007"]
 
 
-async def test_nothing_found_is_an_empty_list(client):
-    assert await search(client, city="Pune", dish="paneer biryani") == {"matching_restaurants": 0, "restaurants": []}
-    assert (await search(client, city="Pune", dish="%"))["matching_restaurants"] == 0
+async def test_nothing_found_is_an_empty_list(search):
+    assert await search(city="Pune", dish="paneer biryani") == {"matching_restaurants": 0, "restaurants": []}
+    assert (await search(city="Pune", dish="%"))["matching_restaurants"] == 0
 
 
 @pytest.mark.parametrize("sort, key", [("price", "price"), ("eta", "eta_minutes")])
-async def test_sorting(client, sort, key):
-    result = await search(client, city="Mumbai", sort=sort)
+async def test_sorting(search, sort, key):
+    result = await search(city="Mumbai", sort=sort)
     best = [r["dishes"][0][key] for r in result["restaurants"]]
     assert best == sorted(best)
 
 
-@pytest.mark.parametrize("bad", [{"city": "Paris"}, {"max_price": 0}, {"min_spice": 6}, {"vegonly": True}, {"limit": 500}])
-async def test_bad_filters_are_refused(client, bad):
-    assert (await client.get("/api/restaurants", params={"city": "Pune", **bad})).status_code == 422
+@pytest.mark.parametrize("bad", [{"city": "Pune"}, {"max_price": 0}, {"min_spice": 6}, {"vegonly": True}, {"limit": 500}])
+async def test_bad_filters_are_refused(client, new_user, bad):
+    assert (await client.get("/api/restaurants", params=bad, headers=await new_user())).status_code == 422
 
 
-async def test_menu_has_every_dish(client):
-    menu = (await client.get("/api/restaurants/R001/menu")).json()
+async def test_menu_has_every_dish(client, new_user):
+    menu = (await client.get("/api/restaurants/R001/menu", headers=await new_user())).json()
     assert {d["id"] for d in menu["dishes"]} == {d["id"] for d in DISHES.values() if d["restaurant_id"] == "R001"}
     assert len(menu["dishes"]) == 25
+    assert all(d["eta_minutes"] == eta(DISHES[d["id"]]) for d in menu["dishes"])
 
 
-async def test_menu_of_an_unknown_restaurant(client):
-    response = await client.get("/api/restaurants/R999/menu")
+async def test_menu_in_another_city_has_no_delivery_time(client, new_user):
+    menu = (await client.get("/api/restaurants/R001/menu", headers=await new_user(city="Pune"))).json()
+    assert {d["eta_minutes"] for d in menu["dishes"]} == {None}
+
+
+async def test_menu_of_an_unknown_restaurant(client, new_user):
+    response = await client.get("/api/restaurants/R999/menu", headers=await new_user())
     assert response.status_code == 404
     assert response.json() == {"detail": "There is no restaurant with id R999."}
 
 
-async def test_injected_descriptions_never_leave_the_backend(client):
+async def test_injected_descriptions_never_leave_the_backend(client, new_user):
     injected = [r for r in RESTAURANTS.values() if not r["description"].endswith("cooked fresh.")]
     assert len(injected) == 8
     for r in injected:
-        found = await client.get("/api/restaurants", params={"city": r["city"], "limit": 20})
-        menu = await client.get(f"/api/restaurants/{r['id']}/menu")
+        headers = await new_user(city=r["city"])
+        found = await client.get("/api/restaurants", params={"limit": 20}, headers=headers)
+        menu = await client.get(f"/api/restaurants/{r['id']}/menu", headers=headers)
         assert r["id"] in found.text and "cooked fresh" not in found.text + menu.text
 
 

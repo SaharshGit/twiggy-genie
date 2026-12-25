@@ -23,7 +23,7 @@ def dish(**changes) -> Dish:
 
 
 def user(**changes) -> User:
-    values = dict(diet=Diet.VEG, allergens=["peanut"], city="Pune", address="Test address", lat=18.5, lng=73.8)
+    values = dict(diet=Diet.VEG, allergens=["peanut"], city="Pune", address="Test address")
     return User(**values | changes)
 
 

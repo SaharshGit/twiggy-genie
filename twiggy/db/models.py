@@ -104,14 +104,13 @@ class User(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     email: Mapped[str | None] = mapped_column(unique=True)  # empty for users made by /api/eval/token
     password_hash: Mapped[str | None]
-    name: Mapped[str] = mapped_column(default="")
-    diet: Mapped[Diet] = mapped_column(text_enum(Diet, "ck_users_diet"))
-    allergens: Mapped[list[str]] = mapped_column(default=list)
+    # Sign-up asks only for an email and password, so these start empty, which means "not answered yet".
+    # For allergens that's different from an empty list, which means "no allergies".
+    city: Mapped[str | None]
+    diet: Mapped[Diet | None] = mapped_column(text_enum(Diet, "ck_users_diet"))
+    allergens: Mapped[list[str] | None]
+    address: Mapped[str | None]
     budget: Mapped[int | None]  # the user's usual limit for one order; empty means none
-    city: Mapped[str]
-    address: Mapped[str]
-    lat: Mapped[float]
-    lng: Mapped[float]
     is_eval: Mapped[bool] = mapped_column(default=False)  # made for a test run; safe to clean up later
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
