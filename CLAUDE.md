@@ -1,0 +1,38 @@
+# Twiggy Genie: working notes
+
+A hackathon project: a food delivery backend, its MCP server, and Genie, a web agent that orders through the same
+MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes. Hidden tests connect straight to
+`/mcp`, so they never go through Genie.
+
+## How we work
+- Build in small stages. Explain each one, give exact test steps, then stop so the user can test it and ask questions.
+- One branch per stage: `sg/<number>-<name>`, e.g. `sg/01-skeleton`. Commit after the user has tested it.
+- Tell the user when a pull request is needed.
+- This repo is public. Secrets go only in `.env` (git-ignored) and, once live, in Google Secret Manager.
+- build-social is a separate live site. Reuse its code by copying; never change that repo or its server from here.
+
+## Architecture
+- One FastAPI service: REST at `/api`, MCP at `/mcp`, and the React app.
+- All business rules live in `twiggy/commerce/`. The REST routes, MCP tools and Genie contain none.
+- Genie reaches commerce only through `/mcp`, with the user's own token, like any other MCP client.
+- Hosting: Cloud Run plus Neon Postgres. Local development uses Postgres in Docker.
+- The live app must run unattended for about a month of judging.
+
+## Rules that must hold
+- One policy check covers diet, allergens, open status and city. It runs at add, preview and place, and no tool
+  argument can loosen it.
+- `place_order` needs a confirmation id that belongs to the user, matches the cart and total, hasn't expired and
+  hasn't been used. Above ₹2,000 it needs a second confirmation.
+- Restaurant descriptions contain prompt injections: never send the raw text to a model.
+- No tool accepts a delivery address; it comes from the profile.
+- Never replace an unavailable dish silently: say so and offer an alternative.
+
+## Dataset facts
+- Keep the ids as they are. Dish names repeat within a restaurant, so always act on ids.
+- `is_open` alone decides whether a restaurant takes orders; `open_hours` is only displayed.
+- `spice_level` runs 0 to 5, although `dataset/README.md` says 1 to 5.
+- Some sample intents can't be met from the data (e.g. 5, 15, 20, 29, 34). The right answer is an honest "not available".
+
+## Commands
+- Run: `uv run uvicorn twiggy.main:app --reload`, then open http://localhost:8000/docs
+- Test: `uv run pytest`
