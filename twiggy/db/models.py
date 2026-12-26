@@ -6,6 +6,7 @@
     carts, cart_items        one cart per user
     confirmations            ids given out by preview_order; place_order needs a valid one
     orders, order_items      placed orders, with names and prices as they were at the time
+    chats, chat_messages     each user's conversation with Genie
 
 Money is whole rupees. Times are stored with their time zone.
 Change tables only through a migration (migrations/), never by hand.
@@ -14,9 +15,10 @@ Change tables only through a migration (migrations/), never by hand.
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Enum, ForeignKey, Index, Text, func
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, ForeignKey, Identity, Index, Text, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -193,3 +195,24 @@ class OrderItem(Base):
     name: Mapped[str]
     unit_price: Mapped[int]
     quantity: Mapped[int]
+
+
+# --- Genie's chat ---
+
+
+class Chat(Base):
+    """One conversation per user, like the cart."""
+
+    __tablename__ = "chats"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    busy_until: Mapped[datetime | None]  # set while Genie is answering, so two replies can't run at once
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)  # rising, so it's also the order
+    user_id: Mapped[uuid.UUID] = user_fk()
+    message: Mapped[dict[str, Any]] = mapped_column(JSONB)  # as the models read it: text, tool calls, tool results
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())

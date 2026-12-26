@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 
+from twiggy.genie_agent.harness import gate
 from twiggy.genie_agent.harness.tools import Toolbox, ToolResult
 from twiggy.genie_agent.llm import client as llm
 from twiggy.genie_agent.llm.models import Message, ModelError
@@ -83,6 +84,8 @@ async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Mes
             yield ToolStarted(call.name, call.arguments or {})
             if call.arguments is None:
                 result = ToolResult(ok=False, text="The arguments weren't valid JSON. Please call the tool again.")
+            elif refused := gate.refusal(call.name, call.arguments, messages):
+                result = ToolResult(ok=False, text=refused)
             else:
                 result = await toolbox.run(call.name, call.arguments)
             # Every call needs an answer, or the models refuse the whole conversation.
