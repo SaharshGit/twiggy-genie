@@ -66,8 +66,9 @@ async def search_restaurants(
 ) -> SearchResult:
     """Find restaurants in the user's city, with their matching dishes.
 
-    Only dishes that fit the user's diet and allergies are returned. If dishes were hidden for that reason,
-    hidden_because says why: tell the user, rather than saying the food doesn't exist. Every filter is optional.
+    Only dishes that fit the user's diet and allergies are returned, so for "jain food" or "gluten free", search
+    without a dish name. If dishes were hidden for that reason, hidden_because says why: tell the user, rather than
+    saying the food doesn't exist. Every filter is optional.
     """
     filters = SearchFilters(
         dish=dish, restaurant=restaurant, cuisine=cuisine, veg_only=veg_only, max_price=max_price,

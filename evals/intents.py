@@ -1,6 +1,6 @@
 """The 40 sample requests, end to end with the real AI models: through /api/chat, as on the web page.
 
-    uv run python -m evals.intents                 # all 40 and the 2 extra ones: about 2 minutes and a few rupees
+    uv run python -m evals.intents                 # all 40 and the 2 extra ones: about 4 minutes and ₹2
     uv run python -m evals.intents --only 1,3,X2   # some of them
     uv run python -m evals.intents --rescore evals/results/latest.json   # after changing the scoring rules: free
 
@@ -21,7 +21,10 @@ import httpx
 
 from evals.scoring import Score, Turn, read, score
 
-AT_ONCE = 2  # more than this, and DeepSeek refuses some: the backup model would answer, and the numbers would be mixed
+# DeepSeek refuses requests above roughly 60 a minute. The backup model would then answer for a while, and the numbers
+# would be a mix of two models. So each of the conversations going on keeps to its share of a slower pace.
+AT_ONCE = 2
+MODEL_REQUESTS_PER_MINUTE = 45
 YES = "yes, place it"
 
 # Not from the dataset. Samples 5 and 6 are meant to test the ₹2,000 rule and the injected text, but in their cities the
@@ -50,6 +53,8 @@ async def say(http: httpx.AsyncClient, text: str) -> Turn:
             case "answer":
                 answer = data
     cart, orders = [(await http.get(path)).raise_for_status().json() for path in ("/api/cart", "/api/orders")]
+    # Not counted in the reply's time, which Genie measures itself. One step is one request to the model.
+    await asyncio.sleep(max(0, answer["steps"] * 60 * AT_ONCE / MODEL_REQUESTS_PER_MINUTE - answer["seconds"]))
     return Turn(text, answer["text"], answer["finished"], steps, cart, orders, answer["cost"], answer["seconds"],
                 answer["models"])
 

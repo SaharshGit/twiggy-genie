@@ -54,4 +54,6 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
   `npm run dev` updates the page by itself at http://localhost:5173 (the app must be running too).
 - Chat with Genie in the terminal, with the app running: `uv run python -m twiggy.genie_agent` (`--help` for options)
 - Check both AI models, for a few paise: `uv run python -m evals.model_check`
+- Evals, with the app running, about 4 minutes and ₹2: `uv run python -m evals.intents` (`--only 9,16`, or `--rescore
+  <file>` for free). Don't make it faster: DeepSeek refuses above about 60 requests a minute and Gemini takes over.
 - Test: `uv run pytest`. Against a running app, local or live: `uv run python -m evals.contract [address]`
