@@ -31,7 +31,8 @@ class Cuisine(StrEnum):
 
 
 # The search inputs, used by both the API and the MCP tool. Assistants read the descriptions.
-DishWords = Annotated[str, Field(max_length=100, description="Words in the dish name, e.g. 'paneer biryani'")]
+DishWords = Annotated[str, Field(max_length=100, description="Words in the dish name, e.g. 'paneer biryani'. Not a diet or "
+                                                         "allergy, such as 'jain' or 'gluten free'")]
 RestaurantWords = Annotated[str, Field(max_length=100, description="Words in the restaurant name")]
 Price = Annotated[int, Field(gt=0, description="Highest price of one dish, in rupees")]
 Rating = Annotated[float, Field(ge=0, le=5, description="Lowest restaurant rating")]

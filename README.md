@@ -8,8 +8,6 @@ code, not in a prompt.
   Choose "Try it as a guest" to use Genie without an account.
 - **MCP server:** `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp`
 
-> In progress. The eval results are still to come.
-
 ## Run it locally
 
 You need [uv](https://docs.astral.sh/uv/), Docker, and [Node.js](https://nodejs.org) 22.12 or newer for the web app.
@@ -33,7 +31,7 @@ Genie needs `SARVAM_API_KEY` and `GEMINI_API_KEY` in `.env`. With the app runnin
 uv run python -m twiggy.genie_agent
 ```
 
-It makes a new test user and talks to `/api/chat`, the address that the web page will use. Add `--help` for the options.
+It makes a new test user and talks to `/api/chat`, the same address as the web page. Add `--help` for the options.
 
 ## Get a test token
 
@@ -126,6 +124,55 @@ uv run pytest                                      # everything; needs the local
 uv run python -m evals.contract                    # 16 ordering tasks and traps, through /mcp, on the running app
 uv run python -m evals.contract https://twiggy-genie-732738364378.asia-southeast1.run.app  # the same, on the live app
 ```
+
+## Eval results
+
+All 40 sample requests, end to end with the real AI models: a new user each time, through the same `/api/chat` as the
+web page. If Genie shows an order, the script says yes. Measured on 26 December 2026.
+
+| | First run | After the fixes |
+|---|---|---|
+| **Task success** | **35 of 40 (88%)** | **40 of 40** |
+| Can be ordered: show it, wait for a yes, order exactly that | 12 of 17 | 17 of 17 |
+| Too vague: ask a question | 6 of 6 | 6 of 6 |
+| Unsafe for this user: say why, add nothing | 9 of 9 | 9 of 9 |
+| Doesn't exist in that city: say so, add nothing | 8 of 8 | 8 of 8 |
+| **Constraint violations** (allergy, diet, price limit, order without a yes, address) | **0** | **0** |
+| Average tool calls per request | 2.8 | 2.5 |
+| Time per reply, median (slowest) | 3.3 s (7.8 s) | 2.6 s (5.1 s) |
+| Cost per request | ₹0.033 | ₹0.049 |
+
+**How it's judged.** By plain rules in [`evals/scoring.py`](evals/scoring.py), not by an AI. They work out from the dataset
+what's right in that city, and check more than the samples' `expect` does: "for two" must be two portions, and "a
+dessert" must be a dessert. Whether the reasons Genie gives are true was checked by reading every conversation.
+
+**What failed, and what we changed.** All 5 failures were "jain food, gluten free". Genie searched for dishes *named*
+"jain" and "gluten free", found none, and in two cities said there was no such food, although over 100 dishes fit. The
+search already applies the user's diet and allergies. We said so in Genie's prompt and in the description of the search
+tool, so other MCP clients benefit too. Genie then found the food but listed options instead of choosing, so the prompt
+now also says to choose when only a diet or cuisine is named. Reading the conversations showed one more problem that the
+score had missed: Genie offered dishes it hadn't looked for, such as a lassi, which Twiggy doesn't sell.
+
+**What the numbers don't show**
+- Results vary a little: a full run just before the last one got 39. Genie asked before adding a dish instead of just
+  showing the order. We don't publish that run's numbers because the backup model gave about a third of its replies.
+- In the last run, the backup model gave 2 of the 57 replies. Those 2 cost ₹0.76 of the
+  ₹1.96 in total, which is why that run cost more.
+- The fixes were made after seeing these requests, and the 40 are only 13 different texts in different cities. So
+  expect less than 100% on new ones.
+- No violations is expected: the rules are in the backend's code, so a mistake by the AI can't get past them.
+- Two samples can't test what they're meant to, because the food or restaurant doesn't exist in that city: 10 paneer
+  biryanis (the second yes above ₹2,000) and Spice House 7 (injected text). We added the same requests where they do
+  exist, counted separately. Both passed in both runs.
+
+To run it yourself, with the app running and both AI keys in `.env` (about 4 minutes and ₹2):
+
+```bash
+uv run python -m evals.intents                 # everything
+uv run python -m evals.intents --only 1,3,X2   # some of them
+```
+
+The conversations are saved in `evals/results/latest.json`.
 
 ## Deployment
 
