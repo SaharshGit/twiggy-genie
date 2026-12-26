@@ -7,6 +7,16 @@ code, not in a prompt.
 - **Live app:** https://twiggy-genie-732738364378.asia-southeast1.run.app (API docs at [/docs](https://twiggy-genie-732738364378.asia-southeast1.run.app/docs))
   Choose "Try it as a guest" to use Genie without an account.
 - **MCP server:** `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp`
+- **How it's built, and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
+- **How well it works:** [40 of 40 sample requests](#eval-results), up from 35 before fixes, with no rule broken
+
+## What it does
+
+- **Genie, the web agent:** say what you feel like eating. It searches, fills the cart, shows the order and waits for your
+  yes. The answer streams in, every tool call is visible, and the cart and the order's progress update live.
+- **The same tools for other assistants:** Claude Desktop, Cursor or MCP Inspector can order through `/mcp`.
+- **Safe by code, not by prompt:** a dish with your allergen or outside your diet can't get into the cart, nothing is ordered
+  without a confirmation id, orders above ₹2,000 need a second yes, and restaurant descriptions never reach a model.
 
 ## Run it locally
 
@@ -120,7 +130,7 @@ is the realistic one.
 ## Tests
 
 ```bash
-uv run pytest                                      # everything; needs the local database
+uv run pytest                                      # 261 tests, without AI; needs the local database
 uv run python -m evals.contract                    # 16 ordering tasks and traps, through /mcp, on the running app
 uv run python -m evals.contract https://twiggy-genie-732738364378.asia-southeast1.run.app  # the same, on the live app
 ```
@@ -147,9 +157,10 @@ what's right in that city, and check more than the samples' `expect` does: "for 
 dessert" must be a dessert. Whether the reasons Genie gives are true was checked by reading every conversation.
 
 **What failed, and what we changed.** All 5 failures were "jain food, gluten free". Genie searched for dishes *named*
-"jain" and "gluten free", found none, and in two cities said there was no such food, although over 100 dishes fit. The
-search already applies the user's diet and allergies. We said so in Genie's prompt and in the description of the search
-tool, so other MCP clients benefit too. Genie then found the food but listed options instead of choosing, so the prompt
+"jain" and "gluten free", found none, and in two cities said there was no such food, although over 100 dishes fit. It had
+been told that the search already applies the user's diet and allergies, but not what follows from that: these words aren't
+dish names, so search without one. We said so in Genie's prompt and in the description of the search tool, so other MCP
+clients benefit too. Genie then found the food but listed options instead of choosing, so the prompt
 now also says to choose when only a diet or cuisine is named. Reading the conversations showed one more problem that the
 score had missed: Genie offered dishes it hadn't looked for, such as a lassi, which Twiggy doesn't sell.
 
@@ -177,7 +188,7 @@ The conversations are saved in `evals/results/latest.json`.
 ## Deployment
 
 The app runs on Google Cloud Run in Singapore, next to its Neon Postgres database. A push to the connected GitHub branch
-builds the `Dockerfile` and deploys it. The database address is in Secret Manager, and the app runs as a service account
-that can read only that secret.
+builds the `Dockerfile` and deploys it. The database address and the AI keys are in Secret Manager, and the app runs as
+its own service account.
 
 After adding a migration, run it on the live database: `scripts/on-neon.sh uv run alembic upgrade head`
