@@ -16,6 +16,7 @@ from twiggy.api import auth, cart, chat, health, orders, profile, restaurants
 from twiggy.config import get_settings
 from twiggy.errors import EmailTaken, NotAllowed, NotFound, ProfileIncomplete, TwiggyError, WrongLogin
 from twiggy.mcp_server.server import McpEndpoint
+from twiggy.web import add_web_app
 
 mcp_endpoint = McpEndpoint()
 
@@ -32,6 +33,7 @@ for part in (health, auth, profile, restaurants, cart, orders, chat):
     app.include_router(part.router, prefix="/api")
 for path in ("/mcp", "/mcp/"):
     app.router.routes.append(Route(path, endpoint=mcp_endpoint))
+add_web_app(app)
 
 HTTP_STATUS = {NotFound: 404, NotAllowed: 409, ProfileIncomplete: 409, EmailTaken: 409, WrongLogin: 401}
 

@@ -13,6 +13,9 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 
 ## Architecture
 - One FastAPI service: REST at `/api`, MCP at `/mcp`, and the React app.
+- The React app is `frontend/`, served by `twiggy/web.py`. A new page's address goes in both `navigation.tsx` and `web.py`.
+  Never answer unknown addresses with the web page: MCP clients try some while connecting and need a 404.
+- The approved screens are in Canva: https://www.canva.com/d/FlMEaLrMSgWZEJI
 - All business rules live in `twiggy/commerce/`. The REST routes, MCP tools and Genie contain none.
 - Genie reaches commerce only through `/mcp`, with the user's own token, like any other MCP client.
 - Genie is `twiggy/genie_agent/`: `llm/` (the models and the fallback), `harness/` (loop, tools, order gate), `prompt.py`,
@@ -30,6 +33,7 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
   hasn't been used. Above ₹2,000 it needs a second confirmation.
 - Restaurant descriptions contain prompt injections: never send the raw text to a model.
 - No tool accepts a delivery address; it comes from the profile.
+- Allergies not answered (`null`) is never the same as no allergies (`[]`). The web page must make people choose.
 - Never replace an unavailable dish silently: say so and offer an alternative.
 
 ## Dataset facts
@@ -43,6 +47,8 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - After changing `twiggy/db/models.py`: `uv run alembic revision --autogenerate -m "what changed"`, then read the file it made
 - On the live database, e.g. for a migration, which a deployment does not run: `scripts/on-neon.sh <command>`
 - Run: `uv run uvicorn twiggy.main:app --reload`, then open http://localhost:8000/docs
+- Web app: `cd frontend`, `npm ci` once, then `npm run build` and reload http://localhost:8000. While changing it,
+  `npm run dev` updates the page by itself at http://localhost:5173 (the app must be running too).
 - Chat with Genie in the terminal, with the app running: `uv run python -m twiggy.genie_agent` (`--help` for options)
 - Check both AI models, for a few paise: `uv run python -m evals.model_check`
 - Test: `uv run pytest`. Against a running app, local or live: `uv run python -m evals.contract [address]`

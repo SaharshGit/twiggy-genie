@@ -6,5 +6,8 @@
 !migrations
 !dataset
 !twiggy
+!frontend
+frontend/dist
+**/node_modules
 **/__pycache__
 **/.env*
