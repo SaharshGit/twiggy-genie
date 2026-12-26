@@ -12,6 +12,7 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - build-social is a separate live site. Reuse its code by copying; never change that repo or its server from here.
 
 ## Architecture
+- `ARCHITECTURE.md` explains the design to the judges: keep it true when the design changes.
 - One FastAPI service: REST at `/api`, MCP at `/mcp`, and the React app.
 - The React app is `frontend/`, served by `twiggy/web.py`. A new page's address goes in both `navigation.tsx` and `web.py`.
   Never answer unknown addresses with the web page: MCP clients try some while connecting and need a 404.
