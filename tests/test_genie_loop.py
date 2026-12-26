@@ -26,7 +26,7 @@ def genie(server_url, token, monkeypatch):
     async def talk(script: list, **profile):
         left = iter(script)
 
-        async def ask(http, messages, tools) -> Reply:
+        async def ask(http, messages, tools, on_text) -> Reply:
             assert {tool["function"]["name"] for tool in tools} >= {"search_restaurants", "place_order"}
             step = next(left)
             if isinstance(step, Exception):
@@ -36,7 +36,9 @@ def genie(server_url, token, monkeypatch):
         monkeypatch.setattr(loop.llm, "ask", ask)
         messages = [{"role": "user", "content": "hi"}]
         async with open_toolbox(f"{server_url}/mcp", await token(**profile)) as toolbox:
-            return [event async for event in run_turn(None, toolbox, messages)], messages
+            events = []
+            await run_turn(None, toolbox, messages, events.append)
+            return events, messages
 
     return talk
 

@@ -12,11 +12,18 @@ from twiggy.genie_agent.llm import client as llm
 QUESTION = [{"role": "user", "content": "hi"}]
 
 
+def stream(*chunks: dict) -> httpx.Response:
+    lines = [f"data: {json.dumps(chunk)}\n\n" for chunk in chunks]
+    return httpx.Response(200, text="".join(lines) + "data: [DONE]\n\n")
+
+
+def piece(finish=None, **delta) -> dict:
+    return {"choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+
+
 def says(text=None, tool_calls=None, **usage) -> httpx.Response:
-    message = {"role": "assistant", "content": text, "refusal": None}
-    if tool_calls:
-        message["tool_calls"] = tool_calls
-    return httpx.Response(200, json={"choices": [{"message": message}], "usage": usage})
+    return stream(piece(role="assistant", content=text, tool_calls=tool_calls), piece("stop"),
+                  {"choices": [], "usage": usage})
 
 
 def call(arguments: str, **extra) -> dict:
@@ -68,8 +75,8 @@ async def test_a_normal_reply_with_its_cost(models):
 @pytest.mark.parametrize("failure", [
     httpx.ReadTimeout("slow"), httpx.ConnectError("down"),
     httpx.Response(500), httpx.Response(429), httpx.Response(402, text="no credit"), httpx.Response(401),
-    httpx.Response(404, text="model retired"), httpx.Response(200, text="not json"), httpx.Response(200, json={}),
-    says(""),
+    httpx.Response(404, text="model retired"), httpx.Response(200, text="data: not json\n\n"), httpx.Response(200),
+    says(""), stream({"error": {"message": "overloaded"}}), stream(piece(content="Here is your")),
 ])
 async def test_the_backup_answers_when_the_main_model_cannot(models, failure):
     http = models(failure, says("From the backup"))
@@ -123,3 +130,32 @@ async def test_a_conversation_can_move_between_the_models(models):
     signatures = [m["tool_calls"][0]["extra_content"]["google"]["thought_signature"]
                   for m in to_backup["messages"] if "tool_calls" in m]
     assert signatures == ["skip_thought_signature_validator", "real"]
+
+
+async def test_text_arrives_piece_by_piece(models):
+    seen = []
+    http = models(stream(piece(content="Hel"), piece(content="lo"), piece("stop")))
+    reply = await llm.ask(http, QUESTION, [], seen.append)
+    assert seen == ["Hel", "lo"] and reply.text == "Hello"
+
+
+async def test_a_half_written_answer_is_taken_back(models):
+    seen = []
+    await llm.ask(models(stream(piece(content="Your total is")), says("Hi!")), QUESTION, [], seen.append)
+    assert seen == ["Your total is", None, "Hi!"]
+
+
+async def test_two_tool_calls_in_each_models_way_of_streaming(models):
+    def part(arguments, **more):
+        return more | {"function": {"arguments": arguments} | ({"name": "get_menu"} if "id" in more else {})}
+
+    expected = [llm.ToolCall("a", "get_menu", {"n": 1}), llm.ToolCall("b", "get_menu", {"n": 2})]
+    deepseek = stream(piece(tool_calls=[part('{"n"', index=0, id="a")]), piece(tool_calls=[part(": 1}", index=0)]),
+                      piece(tool_calls=[part('{"n": 2}', index=1, id="b")]), piece("tool_calls"))
+    gemini = stream(piece(tool_calls=[part('{"n": 1}', id="a", extra_content={"google": {"thought_signature": "s"}})]),
+                    piece(tool_calls=[part('{"n": 2}', id="b")]), piece("stop"))
+    for answer in (deepseek, gemini):
+        reply = await llm.ask(models(answer), QUESTION, [])
+        assert reply.tool_calls == expected
+        assert all("index" not in call for call in reply.message["tool_calls"])
+    assert reply.message["tool_calls"][0]["extra_content"] == {"google": {"thought_signature": "s"}}

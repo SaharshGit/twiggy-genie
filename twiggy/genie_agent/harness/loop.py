@@ -5,7 +5,7 @@ It reports each step as it happens, so a terminal or a web page can show the pro
 
 import logging
 import time
-from collections.abc import AsyncIterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -50,38 +50,46 @@ class Answer:
     seconds: float
 
 
-Event = ToolStarted | ToolFinished | Answer
+@dataclass(frozen=True)
+class Text:
+    """The next piece of what Genie is writing. None means: clear it, because more steps or a new attempt follow."""
+
+    piece: str | None
 
 
-async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Message]) -> AsyncIterator[Event]:
+Event = ToolStarted | ToolFinished | Text | Answer
+
+
+async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Message],
+                   show: Callable[[Event], None]) -> None:
     """Answers the last message. Everything said and done is added to `messages`, ready for the next turn."""
     started = time.monotonic()
     steps = tool_calls = 0
     cost = 0.0
 
-    def finish(text: str, finished: bool) -> Answer:
-        return Answer(text, finished, steps, tool_calls, cost, time.monotonic() - started)
+    def finish(text: str, finished: bool = True) -> None:
+        show(Answer(text, finished, steps, tool_calls, cost, time.monotonic() - started))
 
-    def give_up(text: str) -> Answer:
+    def give_up(text: str) -> None:
         messages.append({"role": "assistant", "content": text})
-        return finish(text, finished=False)
+        finish(text, finished=False)
 
     while steps < MAX_STEPS and time.monotonic() - started < MAX_SECONDS:
         steps += 1
         try:
-            reply = await llm.ask(http, messages, toolbox.tools)
+            reply = await llm.ask(http, messages, toolbox.tools, lambda piece: show(Text(piece)))
         except (ModelError, ValueError) as error:
             log.error("Genie got no answer from any model: %s", error)
-            yield give_up(NO_MODEL)
-            return
+            return give_up(NO_MODEL)
         cost += reply.cost
         messages.append(reply.message)
         if not reply.tool_calls:
-            yield finish(reply.text, finished=True)
-            return
+            return finish(reply.text)
+        if reply.text:  # "Let me look...": the real answer comes later
+            show(Text(None))
         for call in reply.tool_calls:  # one after another: they may change the same cart
             tool_calls += 1
-            yield ToolStarted(call.name, call.arguments or {})
+            show(ToolStarted(call.name, call.arguments or {}))
             if call.arguments is None:
                 result = ToolResult(ok=False, text="The arguments weren't valid JSON. Please call the tool again.")
             elif refused := gate.refusal(call.name, call.arguments, messages):
@@ -90,7 +98,7 @@ async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Mes
                 result = await toolbox.run(call.name, call.arguments)
             # Every call needs an answer, or the models refuse the whole conversation.
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result.text})
-            yield ToolFinished(call.name, result)
+            show(ToolFinished(call.name, result))
 
     log.warning("Genie gave up after %s steps", steps)
-    yield give_up(GAVE_UP)
+    give_up(GAVE_UP)

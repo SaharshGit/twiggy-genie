@@ -1,6 +1,6 @@
-"""Chat with Genie in the terminal, as a new test user. The app must be running on this computer.
+"""Chat with Genie in the terminal, through /api/chat like the web page. The app must be running.
 
-    uv run python -m twiggy.genie_agent                          # veg, allergic to peanut, in Bengaluru
+    uv run python -m twiggy.genie_agent                          # a new user: veg, allergic to peanut, in Bengaluru
     uv run python -m twiggy.genie_agent --diet nonveg --allergens shellfish,egg --city Chennai
     uv run python -m twiggy.genie_agent --token tw_...           # go on with an earlier chat
 
@@ -9,15 +9,9 @@ Type /new to start a new conversation, and press Ctrl+D to leave.
 
 import argparse
 import asyncio
+import json
 
 import httpx
-
-from twiggy.auth import accounts
-from twiggy.db.session import session
-from twiggy.errors import TwiggyError
-from twiggy.genie_agent import memory
-from twiggy.genie_agent.chat import reply
-from twiggy.genie_agent.harness.loop import Answer, ToolFinished, ToolStarted
 
 
 async def new_token(http: httpx.AsyncClient, options: argparse.Namespace) -> str:
@@ -32,13 +26,9 @@ async def new_token(http: httpx.AsyncClient, options: argparse.Namespace) -> str
 
 
 async def chat(options: argparse.Namespace) -> None:
-    async with httpx.AsyncClient() as http:
+    async with httpx.AsyncClient(timeout=120) as http:
         token = options.token or await new_token(http, options)
-        async with session() as db:
-            user = await accounts.user_for_token(db, token)
-        if user is None:
-            print("This token is wrong or has expired.")
-            return
+        address, headers = f"{options.url}/api/chat", {"Authorization": f"Bearer {token}"}
         while True:
             try:
                 said = (await asyncio.to_thread(input, "\nYou: ")).strip()
@@ -46,26 +36,34 @@ async def chat(options: argparse.Namespace) -> None:
                 print()
                 return
             if said == "/new":
-                async with session() as db:
-                    await memory.clear(db, user.id)
+                (await http.delete(address, headers=headers)).raise_for_status()
                 print("  A new conversation. Your cart is as it was.")
             elif said:
-                try:
-                    async for event in reply(http, f"{options.url}/mcp", user.id, token, said):
-                        show(event)
-                except TwiggyError as error:
-                    print(f"\nGenie: {error.message}")
+                async with http.stream("POST", address, headers=headers, json={"message": said}) as response:
+                    if response.status_code != 200:
+                        print(f"  {response.status_code}: {(await response.aread()).decode()}")
+                        continue
+                    name = ""
+                    async for line in response.aiter_lines():
+                        if line.startswith("event: "):
+                            name = line.removeprefix("event: ")
+                        elif line.startswith("data: "):
+                            show(name, json.loads(line.removeprefix("data: ")))
 
 
-def show(event) -> None:
-    match event:
-        case ToolStarted(name, arguments):
-            print(f"  → {name}({', '.join(f'{key}={value!r}' for key, value in arguments.items())})")
-        case ToolFinished(_, result) if not result.ok:
-            print(f"    refused: {result.text}")
-        case Answer():
-            print(f"\nGenie: {event.text}\n  [{event.steps} steps, {event.tool_calls} tool calls, "
-                  f"{event.seconds:.1f} s, {event.cost * 100:.1f} paise]")
+def show(name: str, data: dict) -> None:
+    match name:
+        case "tool_started":
+            print(f"  → {data['name']}({', '.join(f'{key}={value!r}' for key, value in data['arguments'].items())})")
+        case "tool_finished" if not data["ok"]:
+            print(f"    refused: {data['message']}")
+        case "text":
+            print(data["piece"] or "\n", end="", flush=True)
+        case "answer":
+            if not data["finished"]:  # Genie had to stop, so this text didn't arrive in pieces
+                print(data["text"], end="")
+            print(f"\n  [{data['steps']} steps, {data['tool_calls']} tool calls, {data['seconds']:.1f} s, "
+                  f"{data['cost'] * 100:.1f} paise]")
 
 
 if __name__ == "__main__":

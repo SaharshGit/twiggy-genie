@@ -1,5 +1,6 @@
 """The order gate and the memory, with a scripted model and the real MCP server and database."""
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -45,7 +46,7 @@ async def genie(server_url, token, sessions, monkeypatch):
     async def turn(said: str, script: list):
         left = iter(script)
 
-        async def ask(http, messages, tools):
+        async def ask(http, messages, tools, on_text):
             turn.model_saw = list(messages)
             step = next(left)
             if isinstance(step, Exception):
@@ -58,7 +59,9 @@ async def genie(server_url, token, sessions, monkeypatch):
             return step
 
         monkeypatch.setattr(loop.llm, "ask", ask)
-        return [event async for event in chat.reply(None, f"{server_url}/mcp", user.id, text_token, said, sessions)]
+        events = []
+        await chat.reply(None, f"{server_url}/mcp", user.id, text_token, said, events.append, sessions)
+        return events
 
     turn.user = user
     return turn
@@ -168,18 +171,21 @@ async def test_an_unexpected_error_does_not_end_the_chat(genie, sessions):
     assert [message["role"] for message in genie.model_saw] == ["system", "user", "assistant", "user"]
 
 
-async def test_leaving_halfway_saves_a_conversation_that_can_go_on(genie, server_url, token, sessions, monkeypatch):
+async def test_stopping_halfway_saves_a_conversation_that_can_go_on(genie, server_url, token, sessions, monkeypatch):
     mine = await token()
     async with sessions() as db:
         me = await accounts.user_for_token(db, mine)
 
-    async def ask(http, messages, tools):
+    async def ask(http, messages, tools, on_text):
         return reply("", ("view_cart", {}), ("view_cart", {}))
 
+    def show(event):
+        if isinstance(event, loop.ToolStarted):  # the app is stopped between a tool call and its result
+            raise asyncio.CancelledError
+
     monkeypatch.setattr(loop.llm, "ask", ask)
-    turn = chat.reply(None, f"{server_url}/mcp", me.id, mine, "look", sessions)
-    await anext(turn)  # the first tool has started, and the user closes the page
-    await turn.aclose()
+    with pytest.raises(asyncio.CancelledError):
+        await chat.reply(None, f"{server_url}/mcp", me.id, mine, "look", show, sessions)
     async with sessions() as db:
         assert [message["role"] for message in await memory.load(db, me.id)] == ["user"]
         await memory.start_turn(db, me.id)  # not blocked

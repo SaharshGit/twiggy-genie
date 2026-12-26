@@ -2,7 +2,8 @@
 
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import httpx
 
@@ -17,14 +18,20 @@ log = logging.getLogger("uvicorn.error")
 WENT_WRONG = "Sorry, something went wrong on my side. Please check your cart or latest order, and try again."
 
 
+@dataclass(frozen=True)
+class Started:
+    """Always the first one: Genie was free, and is now working on this message."""
+
+
 async def reply(http: httpx.AsyncClient, mcp_url: str, user_id: uuid.UUID, token: str, text: str,
-                sessions=session) -> AsyncIterator[Event]:
-    """Reports each step as it happens; the last one is the Answer. Raises NotAllowed if Genie is still busy.
+                show: Callable[[Started | Event], None], sessions=session) -> None:
+    """Shows each step as it happens; the last one is the Answer. Raises NotAllowed if Genie is still busy.
 
     The database is used only before and after, never held open while the model is thinking.
     """
     async with sessions() as db:
         await memory.start_turn(db, user_id)
+    show(Started())
     new = [{"role": "user", "content": text}]
     conversation = new
     try:
@@ -32,13 +39,12 @@ async def reply(http: httpx.AsyncClient, mcp_url: str, user_id: uuid.UUID, token
             earlier = await memory.load(db, user_id)
         conversation = [{"role": "system", "content": SYSTEM_PROMPT}, *earlier, *new]
         async with open_toolbox(mcp_url, token) as toolbox:
-            async for event in run_turn(http, toolbox, conversation):
-                yield event
+            await run_turn(http, toolbox, conversation, show)
     except Exception:  # whatever it was, the user gets an answer and the chat can go on
         log.exception("Genie's turn failed")
         conversation.append({"role": "assistant", "content": WENT_WRONG})
-        yield Answer(WENT_WRONG, finished=False, steps=0, tool_calls=0, cost=0, seconds=0)
-    finally:  # also when the user leaves halfway
+        show(Answer(WENT_WRONG, finished=False, steps=0, tool_calls=0, cost=0, seconds=0))
+    finally:  # also when the app is being stopped
         start = max(n for n, message in enumerate(conversation) if message["role"] == "user")
         async with sessions() as db:
             await memory.end_turn(db, user_id, conversation[start:])

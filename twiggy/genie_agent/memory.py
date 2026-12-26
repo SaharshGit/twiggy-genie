@@ -29,6 +29,11 @@ async def start_turn(db: AsyncSession, user_id: uuid.UUID) -> None:
         raise NotAllowed("I'm still answering your last message. One moment, please.")
 
 
+async def is_answering(db: AsyncSession, user_id: uuid.UUID) -> bool:
+    busy_until = await db.scalar(select(Chat.busy_until).where(Chat.user_id == user_id))
+    return busy_until is not None and busy_until > datetime.now(timezone.utc)
+
+
 async def end_turn(db: AsyncSession, user_id: uuid.UUID, new_messages: list[Message]) -> None:
     db.add_all([ChatMessage(user_id=user_id, message=message) for message in _without_cut_off_step(new_messages)])
     await db.execute(update(Chat).where(Chat.user_id == user_id).values(busy_until=None))
