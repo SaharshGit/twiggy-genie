@@ -3,14 +3,16 @@
 Run it locally:  uv run uvicorn twiggy.main:app --reload
 """
 
+import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.routing import Route
 
-from twiggy.api import auth, cart, health, orders, profile, restaurants
+from twiggy.api import auth, cart, chat, health, orders, profile, restaurants
 from twiggy.config import get_settings
 from twiggy.errors import EmailTaken, NotAllowed, NotFound, ProfileIncomplete, TwiggyError, WrongLogin
 from twiggy.mcp_server.server import McpEndpoint
@@ -26,7 +28,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="Twiggy", lifespan=lifespan)
-for part in (health, auth, profile, restaurants, cart, orders):
+for part in (health, auth, profile, restaurants, cart, orders, chat):
     app.include_router(part.router, prefix="/api")
 for path in ("/mcp", "/mcp/"):
     app.router.routes.append(Route(path, endpoint=mcp_endpoint))
@@ -37,3 +39,10 @@ HTTP_STATUS = {NotFound: 404, NotAllowed: 409, ProfileIncomplete: 409, EmailTake
 @app.exception_handler(TwiggyError)
 async def explain(request: Request, error: TwiggyError) -> JSONResponse:
     return JSONResponse({"detail": error.message}, status_code=HTTP_STATUS.get(type(error), 400))
+
+
+@app.exception_handler(RequestValidationError)
+async def explain_wrong_input(request: Request, error: RequestValidationError) -> Response:
+    """Like FastAPI's own reply, but without repeating the input: that crashes if it holds half of a broken emoji."""
+    problems = [{key: problem[key] for key in ("type", "loc", "msg")} for problem in error.errors()]
+    return Response(json.dumps({"detail": problems}), status_code=422, media_type="application/json")

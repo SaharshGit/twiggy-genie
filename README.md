@@ -24,6 +24,16 @@ uv run uvicorn twiggy.main:app --reload
 
 The API is at http://localhost:8000/docs and the MCP server at http://localhost:8000/mcp.
 
+## Chat with Genie in the terminal
+
+Genie needs `SARVAM_API_KEY` and `GEMINI_API_KEY` in `.env`. With the app running:
+
+```bash
+uv run python -m twiggy.genie_agent
+```
+
+It makes a new test user and talks to `/api/chat`, the address that the web page will use. Add `--help` for the options.
+
 ## Get a test token
 
 No sign-up needed. This creates a new user with the given profile and returns their token:
