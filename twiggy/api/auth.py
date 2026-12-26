@@ -59,6 +59,20 @@ async def log_out(db: Db, user: CurrentUser, token: Token) -> None:
     await accounts.delete_token(db, token)
 
 
+@router.post("/auth/tokens", tags=["account"], status_code=status.HTTP_201_CREATED, dependencies=[
+    Depends(limit("tokens", 20, minutes=60, reached="That's 20 new tokens in an hour, which is the most we can make."))])
+async def new_token(db: Db, user: CurrentUser) -> TokenReply:
+    """One more token for your account, to use in an AI assistant such as Claude. It works for 30 days, also after you
+    log out here. We can't show it again."""
+    return TokenReply(token=await accounts.create_token(db, user))
+
+
+@router.delete("/auth/tokens", tags=["account"], status_code=status.HTTP_204_NO_CONTENT)
+async def delete_other_tokens(db: Db, user: CurrentUser, token: Token) -> None:
+    """Disconnects your AI assistants and logs out your other devices. Only the token of this request keeps working."""
+    await accounts.delete_other_tokens(db, user, keep=token)
+
+
 # Generous on purpose: one full run of evals/contract.py makes about 40, and refusing a judge is worse than some spam.
 @router.post("/eval/token", tags=["testing"], dependencies=[Depends(limit("eval_token", 600, minutes=60))])
 async def eval_token(db: Db, body: EvalProfile) -> TokenReply:

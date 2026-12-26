@@ -40,6 +40,28 @@ async def test_log_in_and_out(client):
     assert (await client.get("/api/profile", headers=first)).status_code == 200  # other devices stay logged in
 
 
+async def test_a_token_for_claude_and_disconnecting_it(client, new_user):
+    async def works(headers) -> bool:
+        return (await client.get("/api/profile", headers=headers)).status_code == 200
+
+    here = bearer(await client.post("/api/auth/signup", json=ASHA))
+    someone_else = await new_user()
+    made = await client.post("/api/auth/tokens", headers=here)
+    claude = bearer(made)
+    assert made.status_code == 201 and claude != here
+    assert (await client.get("/api/profile", headers=claude)).json()["email"] == ASHA["email"]
+
+    assert (await client.delete("/api/auth/tokens", headers=here)).status_code == 204
+    assert [await works(headers) for headers in (here, claude, someone_else)] == [True, False, True]
+
+    # Logging out of the website leaves the assistant connected.
+    claude = bearer(await client.post("/api/auth/tokens", headers=here))
+    await client.post("/api/auth/logout", headers=here)
+    assert [await works(headers) for headers in (here, claude)] == [False, True]
+    for method in ("POST", "DELETE"):
+        assert (await client.request(method, "/api/auth/tokens")).status_code == 401
+
+
 async def test_wrong_password_and_unknown_email_look_the_same(client):
     await client.post("/api/auth/signup", json=ASHA)
     wrong = await client.post("/api/auth/login", json={**ASHA, "password": "wrong horse"})

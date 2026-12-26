@@ -21,6 +21,7 @@ export function Header({ profile, onNewChat }: { profile: Profile; onNewChat: ((
           {profile.budget !== null && <li className="rounded-full bg-sand px-4 py-1.5">{rupees(profile.budget)}</li>}
         </ul>
         <div className="ml-auto flex items-center gap-4 lg:ml-0">
+          <ConnectButton className="hidden lg:block" />
           {onNewChat && (
             <button type="button" onClick={onNewChat} className="py-2 font-bold text-main hover:underline">
               New chat
@@ -35,9 +36,21 @@ export function Header({ profile, onNewChat }: { profile: Profile; onNewChat: ((
           </Link>
         </div>
       </div>
-      <p className="text-sm font-bold text-ok lg:hidden">
-        {[diet, ...avoided.map((text) => text.toLowerCase()), profile.city].join(', ')}
-      </p>
+      <div className="flex items-center gap-4 lg:hidden">
+        <p className="text-sm font-bold text-ok">
+          {[diet, ...avoided.map((text) => text.toLowerCase()), profile.city].join(', ')}
+        </p>
+        <ConnectButton className="ml-auto" />
+      </div>
     </header>
   )
 }
+
+const ConnectButton = ({ className }: { className: string }) => (
+  <Link
+    to="/connect"
+    className={`shrink-0 rounded-full border border-field bg-card px-4 py-1.5 text-sm font-bold text-main hover:border-main ${className}`}
+  >
+    Connect an AI app
+  </Link>
+)

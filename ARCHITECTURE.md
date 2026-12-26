@@ -154,6 +154,7 @@ erDiagram
 - **An order's status isn't stored.** It's worked out from the time it was placed: accepted after 30 seconds, preparing after
   2 minutes, on its way after 3, delivered after 5. There's no background job to fail, and it survives a restart.
 - **Passwords** are hashed with Argon2. **Tokens** are 32 random bytes, last 30 days, and only their hash is stored.
+  The "Connect an AI app" page makes a separate token for an outside assistant, and can end all tokens but the browser's own.
 - **Test users** from `/api/eval/token` are deleted once their token has expired.
 
 **Delivery time** is the slowest dish's preparation time plus travel: the straight-line distance from the restaurant to the
@@ -178,7 +179,7 @@ centre of the user's city, at 25 km/h. Finding the point for a typed address wou
 
 | Check | What it covers | Uses AI |
 |---|---|---|
-| `uv run pytest` | 261 tests, with a real Postgres and a scripted model | No |
+| `uv run pytest` | 263 tests, with a real Postgres and a scripted model | No |
 | `evals/contract.py` | 16 ordering tasks and traps through `/mcp`, on any running copy, also the live one | No |
 | `evals/intents.py` | The 40 sample requests, end to end | Yes |
 
