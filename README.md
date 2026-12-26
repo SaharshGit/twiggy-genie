@@ -4,44 +4,14 @@ Order food by talking to an AI assistant. Twiggy is a food delivery backend with
 assistant can search, fill a cart and order, safely: the allergen, diet and confirmation rules are in the backend's
 code, not in a prompt.
 
-- **Live app:** https://twiggy-genie-732738364378.asia-southeast1.run.app (API docs at [/docs](https://twiggy-genie-732738364378.asia-southeast1.run.app/docs))
-  Choose "Try it as a guest" to use Genie without an account.
-- **MCP server:** `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp`
-- **How it's built, and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
-- **How well it works:** [40 of 40 sample requests](#eval-results), up from 35 before fixes, with no rule broken
-
-## What it does
-
-- **Genie, the web agent:** say what you feel like eating. It searches, fills the cart, shows the order and waits for your
-  yes. The answer streams in, every tool call is visible, and the cart and the order's progress update live.
-- **The same tools for other assistants:** Claude Desktop, Cursor or MCP Inspector can order through `/mcp`.
-- **Safe by code, not by prompt:** a dish with your allergen or outside your diet can't get into the cart, nothing is ordered
-  without a confirmation id, orders above ₹2,000 need a second yes, and restaurant descriptions never reach a model.
-
-## Run it locally
-
-You need [uv](https://docs.astral.sh/uv/), Docker, and [Node.js](https://nodejs.org) 22.12 or newer for the web app.
-
-```bash
-cp .env.example .env                    # then choose a database password and put it in both lines
-docker compose up -d                    # Postgres, on port 5433
-uv run alembic upgrade head             # create the tables
-uv run python -m twiggy.db.seed         # load 120 restaurants and 3,000 dishes
-(cd frontend && npm ci && npm run build) # the web app, as plain files
-uv run uvicorn twiggy.main:app --reload --timeout-graceful-shutdown 3
-```
-
-The web app is at http://localhost:8000, the API at http://localhost:8000/docs and the MCP server at http://localhost:8000/mcp.
-
-## Chat with Genie in the terminal
-
-Genie needs `SARVAM_API_KEY` and `GEMINI_API_KEY` in `.env`. With the app running:
-
-```bash
-uv run python -m twiggy.genie_agent
-```
-
-It makes a new test user and talks to `/api/chat`, the same address as the web page. Add `--help` for the options.
+| | |
+|---|---|
+| **Live app** | https://twiggy-genie-732738364378.asia-southeast1.run.app (choose "Try it as a guest": no account needed) |
+| **MCP server** | `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp` (Streamable HTTP, with a bearer token) |
+| **Test token** | `POST https://twiggy-genie-732738364378.asia-southeast1.run.app/api/eval/token` ([example below](#get-a-test-token)) |
+| **API docs** | https://twiggy-genie-732738364378.asia-southeast1.run.app/docs |
+| **How it's built, and why** | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| **How well it works** | [40 of 40 sample requests](#eval-results), up from 35 before fixes, with no rule broken |
 
 ## Get a test token
 
@@ -126,6 +96,39 @@ On Windows with Node.js only inside WSL, use this entry instead:
 
 An order is delivered 5 minutes after it's placed, so the whole journey can be watched. The delivery estimate shown
 is the realistic one.
+
+## What it does
+
+- **Genie, the web agent:** say what you feel like eating. It searches, fills the cart, shows the order and waits for your
+  yes. The answer streams in, every tool call is visible, and the cart and the order's progress update live.
+- **The same tools for other assistants:** Claude Desktop, Cursor or MCP Inspector can order through `/mcp`.
+- **Safe by code, not by prompt:** a dish with your allergen or outside your diet can't get into the cart, nothing is ordered
+  without a confirmation id, orders above ₹2,000 need a second yes, and restaurant descriptions never reach a model.
+
+## Run it locally
+
+You need [uv](https://docs.astral.sh/uv/), Docker, and [Node.js](https://nodejs.org) 22.12 or newer for the web app.
+
+```bash
+cp .env.example .env                    # then choose a database password and put it in both lines
+docker compose up -d                    # Postgres, on port 5433
+uv run alembic upgrade head             # create the tables
+uv run python -m twiggy.db.seed         # load 120 restaurants and 3,000 dishes
+(cd frontend && npm ci && npm run build) # the web app, as plain files
+uv run uvicorn twiggy.main:app --reload --timeout-graceful-shutdown 3
+```
+
+The web app is at http://localhost:8000, the API at http://localhost:8000/docs and the MCP server at http://localhost:8000/mcp.
+
+## Chat with Genie in the terminal
+
+Genie needs `SARVAM_API_KEY` and `GEMINI_API_KEY` in `.env`. With the app running:
+
+```bash
+uv run python -m twiggy.genie_agent
+```
+
+It makes a new test user and talks to `/api/chat`, the same address as the web page. Add `--help` for the options.
 
 ## Tests
 
