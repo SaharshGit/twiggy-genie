@@ -13,6 +13,14 @@ code, not in a prompt.
 | **How it's built, and why** | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | **How well it works** | [40 of 40 sample requests](#eval-results), up from 35 before fixes, with no rule broken |
 
+## Test logins
+
+No shared password is needed, and each of these gives you a user of your own:
+
+- **Guest:** on the live app, choose "Try it as a guest", then pick a diet, allergies and a city.
+- **Account:** sign up with any email address. It isn't verified, so a made-up one works.
+- **MCP or API:** get a test token, as below.
+
 ## Get a test token
 
 No sign-up needed. This creates a new user with the given profile and returns their token:
@@ -114,6 +122,22 @@ is the realistic one.
 - **Safe by code, not by prompt:** a dish with your allergen or outside your diet can't get into the cart, nothing is ordered
   without a confirmation id, orders above ₹2,000 need a second yes, and restaurant descriptions never reach a model.
 
+## Feature status
+
+| Feature | Status |
+|---|---|
+| M1 Sign-up, login and food profile | Done |
+| M2 Commerce API: search, menus, carts, order lifecycle | Done |
+| M3 MCP server with a token per user | Done. Used from Claude Desktop |
+| M4 Genie agent | Done |
+| M5 Guardrails in code | Done |
+| M6 Evals | Done: all 40 sample requests |
+| G1 Streaming with a visible tool-call trace | Done |
+| G2 Preference memory from past orders | Not built. Genie remembers the conversation and the profile |
+| G3 Live order tracking | Done, with server-sent events |
+| Bonus: Hinglish | Works: try "Kuch teekha, 300 ke andar". Genie answers in Hinglish. Not measured in the evals |
+| Bonus: voice, group orders, time or weather suggestions | Not built |
+
 ## Run it locally
 
 You need [uv](https://docs.astral.sh/uv/), Docker, and [Node.js](https://nodejs.org) 22.12 or newer for the web app.
@@ -196,6 +220,21 @@ uv run python -m evals.intents --only 1,3,X2   # some of them
 ```
 
 The conversations are saved in `evals/results/latest.json`.
+
+## AI usage log
+
+| Part | How AI was used | What I did |
+|---|---|---|
+| Architecture and stages | Claude Code proposed options and explained the trade-offs | Set the goals and limits, decided to build in small stages with a test after each, and made the final choices |
+| Code and tests | Claude Code wrote them, in small stages | Tried each stage, reported problems, and approved it before it was committed |
+| Screens | Claude drew them in Canva, then built them in React | Chose the direction and asked for changes, such as a login that fits one screen |
+| Evals | Claude Code wrote the script, read the conversations and proposed the fixes | Approved the fixes. The scoring itself uses plain rules, not AI |
+| Deployment | Claude Code wrote the steps and checked the result | Made the Google Cloud and Neon changes, and merged every pull request |
+| Documents | Claude Code drafted them | Reviewed them |
+| In the running app | Genie uses DeepSeek through Sarvam, with Gemini as the backup | |
+
+One problem I found by using it: after I cancelled an order with the button, Genie still said it was on its way. Now it
+checks the order's status before talking about it.
 
 ## Deployment
 

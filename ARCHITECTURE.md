@@ -196,6 +196,16 @@ A push to `main` builds the `Dockerfile` and deploys it to Cloud Run in Singapor
 a user without admin rights, and its keys are in Secret Manager. It can run as up to 3 copies, so everything that must be
 shared is in the database.
 
+## Trade-offs
+
+| We chose | Instead of | What we gain | What it costs |
+|---|---|---|---|
+| One service for the API, MCP and web app | Three services | One deployment, and one place for the rules | They can't be scaled separately |
+| Genie calls `/mcp` like any client | Calling the commerce code directly | The same tools and safety for everyone | A little extra time per tool call |
+| A token that people paste | OAuth | Simple, and works with the required test token | Less convenient to connect, and tokens must be kept private |
+| Our own agent loop | An agent framework | The order gate is easy to see and test | We maintain it ourselves |
+| Stopping the app when nobody visits | Always keeping a copy running | Very low cost | The first visit after a quiet time is slower |
+
 ## What we'd do next
 
 - **Known limits:** the limits on logins and messages are counted separately by each copy, so with 3 copies they can be up to
