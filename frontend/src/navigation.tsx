@@ -1,7 +1,7 @@
 // Moving between our pages without reloading. A new page's address must also be added in twiggy/web.py.
 import { type ReactNode, useSyncExternalStore } from 'react'
 
-export type Path = '/' | '/login' | '/signup' | '/guest' | '/profile'
+export type Path = '/' | '/login' | '/signup' | '/guest' | '/profile' | '/connect'
 
 const CHANGED = 'twiggy-page'
 

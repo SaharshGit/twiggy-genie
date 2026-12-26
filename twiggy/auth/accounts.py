@@ -42,6 +42,11 @@ async def delete_token(db: AsyncSession, token: str) -> None:
     await db.execute(delete(AccessToken).where(AccessToken.token_hash == _hash_token(token)))
 
 
+async def delete_other_tokens(db: AsyncSession, user: User, keep: str) -> None:
+    await db.execute(delete(AccessToken).where(AccessToken.user_id == user.id,
+                                               AccessToken.token_hash != _hash_token(keep)))
+
+
 async def delete_old_test_users(db: AsyncSession) -> None:
     """Removes test users whose tokens have all expired, with their carts and orders. Real users are never touched.
 

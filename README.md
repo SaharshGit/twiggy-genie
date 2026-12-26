@@ -7,7 +7,7 @@ code, not in a prompt.
 | | |
 |---|---|
 | **Live app** | https://twiggy-genie-732738364378.asia-southeast1.run.app (choose "Try it as a guest": no account needed) |
-| **MCP server** | `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp` (Streamable HTTP, with a bearer token) |
+| **MCP server** | `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp` (Streamable HTTP, with a bearer token; [how to use it](#use-the-mcp-server)) |
 | **Test token** | `POST https://twiggy-genie-732738364378.asia-southeast1.run.app/api/eval/token` ([example below](#get-a-test-token)) |
 | **API docs** | https://twiggy-genie-732738364378.asia-southeast1.run.app/docs |
 | **How it's built, and why** | [ARCHITECTURE.md](ARCHITECTURE.md) |
@@ -34,9 +34,17 @@ address can make about 600 test tokens an hour; `/mcp` itself has no limit.
 For an app on your own computer, use `http://localhost:8000` instead, with a token from that app: each app has its own
 database.
 
-## Connect an MCP client
+## Use the MCP server
 
-Replace `tw_YOUR_TOKEN` with your token.
+1. **Get a token.** To order as yourself, open the live app, start as a guest or log in, and choose **Connect an AI app** at
+   the top of the chat. It shows a token, the address and a ready config for Claude Desktop. For a quick test, use a
+   [test token](#get-a-test-token) instead.
+2. **Add the server to your AI app**, with one of the examples below. Replace `tw_YOUR_TOKEN` with your token. Any other
+   client works too if it supports Streamable HTTP and lets you set an `Authorization` header.
+3. **Ask for food**, for example "Find me something spicy under ₹300 and add it to my cart", then "Check out". It shows
+   you the order, and places it after you say yes.
+
+The AI app shares your profile, cart and orders with the web page, so what it adds appears there too.
 
 **MCP Inspector**
 
@@ -101,7 +109,8 @@ is the realistic one.
 
 - **Genie, the web agent:** say what you feel like eating. It searches, fills the cart, shows the order and waits for your
   yes. The answer streams in, every tool call is visible, and the cart and the order's progress update live.
-- **The same tools for other assistants:** Claude Desktop, Cursor or MCP Inspector can order through `/mcp`.
+- **The same tools for other assistants:** Claude Desktop, Cursor or MCP Inspector can order through `/mcp`. The
+  "Connect an AI app" page gives you a token for them, and can cancel it.
 - **Safe by code, not by prompt:** a dish with your allergen or outside your diet can't get into the cart, nothing is ordered
   without a confirmation id, orders above ₹2,000 need a second yes, and restaurant descriptions never reach a model.
 
@@ -133,7 +142,7 @@ It makes a new test user and talks to `/api/chat`, the same address as the web p
 ## Tests
 
 ```bash
-uv run pytest                                      # 261 tests, without AI; needs the local database
+uv run pytest                                      # 263 tests, without AI; needs the local database
 uv run python -m evals.contract                    # 16 ordering tasks and traps, through /mcp, on the running app
 uv run python -m evals.contract https://twiggy-genie-732738364378.asia-southeast1.run.app  # the same, on the live app
 ```

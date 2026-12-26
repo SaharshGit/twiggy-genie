@@ -3,6 +3,7 @@ import { type Answers, api, ApiError, messageOf, type Profile, session } from '.
 import { go, usePath } from './navigation'
 import { AccountPage } from './pages/AccountPage'
 import { ChatPage } from './pages/ChatPage'
+import { ConnectPage } from './pages/ConnectPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { Button, Problem } from './ui'
 
@@ -48,7 +49,7 @@ export function App() {
   let page = path
   if (!loggedIn) page = path === '/signup' || path === '/guest' ? path : '/login'
   else if (unfinished) page = '/profile'
-  else if (path !== '/profile') page = '/'
+  else if (path !== '/profile' && path !== '/connect') page = '/'
   useEffect(() => {
     if (page !== path) go(page as '/', { replace: true })
   }, [page, path])
@@ -86,5 +87,6 @@ export function App() {
       </p>
     )
   if (page === '/profile') return <ProfilePage profile={profile} isNew={unfinished} onSave={save} onLogOut={logOut} />
+  if (page === '/connect') return <ConnectPage />
   return <ChatPage profile={profile} onExpired={leave} />
 }

@@ -64,6 +64,9 @@ export const api = {
   signUp: (email: string, password: string) => send<{ token: string }>('POST', '/auth/signup', { email, password }),
   logIn: (email: string, password: string) => send<{ token: string }>('POST', '/auth/login', { email, password }),
   logOut: () => send<void>('POST', '/auth/logout'),
+  // For an AI assistant such as Claude: separate from this browser's own token, so logging out here doesn't affect it.
+  newToken: () => send<{ token: string }>('POST', '/auth/tokens'),
+  endOtherTokens: () => send<void>('DELETE', '/auth/tokens'),
   // A guest is a new user without an email. Their token works for 30 days, and then they're deleted.
   startAsGuest: ({ diet, allergens, city, budget }: Answers) =>
     send<{ token: string }>('POST', '/eval/token', { diet, allergens, city, budget }),
