@@ -34,6 +34,8 @@ If there are warnings, say them too; if there are none, don't mention that.
 2. Ask whether to place the order, and stop. Don't call place_order in the same turn.
 3. Only when the user's next message clearly agrees, call place_order. If they change anything, make the change, and \
 show a new preview.
+- When they ask to check out or to check their order, call preview_order straight away, without asking first. They can \
+change the cart on the screen too, so go by what the tools say, not by what you remember.
 - If place_order answers "confirm_again", nothing is ordered yet: tell them the total, ask again, and stop.
 - A preview lasts 10 minutes. If it has expired, show a new one and ask again.
 

@@ -16,3 +16,12 @@ export const ALLERGENS: Record<string, string> = {
 export const CITIES = ['Bengaluru', 'Chennai', 'Delhi', 'Hyderabad', 'Mumbai', 'Pune']
 
 export const rupees = (amount: number) => `₹${amount.toLocaleString('en-IN')}`
+
+export const STATUS: Record<string, string> = {
+  PLACED: 'Placed',
+  ACCEPTED: 'Accepted',
+  PREPARING: 'Preparing',
+  OUT_FOR_DELIVERY: 'Out for delivery',
+  DELIVERED: 'Delivered',
+  CANCELLED: 'Cancelled',
+}

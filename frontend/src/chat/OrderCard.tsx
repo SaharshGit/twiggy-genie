@@ -4,12 +4,14 @@ import { Button } from '../ui'
 import type { Preview } from './genie'
 
 /** The order before it's placed. The buttons only send a message: Genie and the backend still check everything. */
-export function OrderCard({ preview, again, onSay }: {
+export function OrderCard({ preview, again, cartChanged, onSay }: {
   preview: Preview
   again: boolean // above ₹2,000, and the user has said yes once
+  cartChanged: boolean // in the cart panel, after this check
   onSay: ((text: string) => void) | null // null: the conversation has moved on, so there's nothing left to press
 }) {
   const expired = useExpired(preview.expires_at)
+  const outOfDate = expired || cartChanged
   return (
     <section className="rounded-[20px] border border-line bg-card p-5 lg:max-w-130 lg:p-7">
       <h2 className="text-xl lg:text-2xl">{again ? 'Confirm once more' : 'Check your order'}</h2>
@@ -39,15 +41,15 @@ export function OrderCard({ preview, again, onSay }: {
           {warning}
         </p>
       ))}
-      {onSay && expired && (
+      {onSay && outOfDate && (
         <div className="mt-5">
-          <p className="mb-3 text-soft">This check is more than 10 minutes old.</p>
+          <p className="mb-3 text-soft">{cartChanged ? 'Your cart has changed since this check.' : 'This check is more than 10 minutes old.'}</p>
           <Button className="w-full lg:w-fit" onClick={() => onSay('Check my order again')}>
             Check again
           </Button>
         </div>
       )}
-      {onSay && !expired && (
+      {onSay && !outOfDate && (
         <div className="mt-5 flex flex-col gap-1 lg:flex-row lg:gap-3">
           <Button onClick={() => onSay('Yes, place it')}>{again ? 'Yes, place it' : 'Place order'}</Button>
           <button

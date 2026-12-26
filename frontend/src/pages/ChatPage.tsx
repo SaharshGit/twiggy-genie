@@ -1,9 +1,14 @@
-import { useLayoutEffect, useRef } from 'react'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 import type { Profile } from '../api'
 import { Header } from '../chat/Header'
 import { MessageBox } from '../chat/MessageBox'
-import { Messages } from '../chat/Messages'
+import { isWaitingForYes, Messages } from '../chat/Messages'
 import { useChat } from '../chat/useChat'
+import { CartPanel } from '../ordering/CartPanel'
+import { isActive } from '../ordering/ordering'
+import { OrderTracking } from '../ordering/OrderTracking'
+import { PhoneSheet } from '../ordering/PhoneSheet'
+import { useOrdering } from '../ordering/useOrdering'
 import { Problem } from '../ui'
 
 const EXAMPLES = [
@@ -14,7 +19,8 @@ const EXAMPLES = [
 ]
 
 export function ChatPage({ profile, onExpired }: { profile: Profile; onExpired: () => void }) {
-  const { messages, busy, problem, outOfDate, send, startAgain, reload } = useChat(onExpired)
+  const { cart, order, refresh, setQuantity, cancel } = useOrdering(onExpired)
+  const { messages, busy, problem, outOfDate, send, startAgain, reload } = useChat({ onExpired, onToolUsed: refresh })
   const scroller = useRef<HTMLDivElement>(null)
   const following = useRef(true) // false once the user scrolls up to read something
 
@@ -28,36 +34,85 @@ export function ChatPage({ profile, onExpired }: { profile: Profile; onExpired: 
   }
 
   const isEmpty = messages?.length === 0
+  const canCheckOut = !busy && !isWaitingForYes(messages ?? [], cart)
+
+  /** The same two sections beside the chat on a laptop and in the sheet on a phone. What's happening now is first. */
+  function cartAndOrder(done: () => void = () => {}): ReactNode {
+    const cartPanel = (
+      <CartPanel
+        key="cart"
+        cart={cart}
+        budget={profile.budget}
+        busy={busy}
+        onQuantity={setQuantity}
+        onCheckOut={
+          canCheckOut
+            ? () => {
+                done()
+                say('Check out my cart')
+              }
+            : null
+        }
+      />
+    )
+    const orderPanel = order ? (
+      <OrderTracking key="order" order={order} onCancel={cancel} />
+    ) : (
+      <section key="order">
+        <h2 className="text-2xl">Your order</h2>
+        <p className="mt-1.5 text-soft">Nothing on the way. Once you place an order, you can follow it here.</p>
+      </section>
+    )
+    return order && isActive(order) && !cart?.items.length ? [orderPanel, cartPanel] : [cartPanel, orderPanel]
+  }
+
   return (
     <div className="flex h-dvh flex-col">
       <Header profile={profile} onNewChat={messages?.length && !busy ? startAgain : null} />
-      <div
-        ref={scroller}
-        onScroll={({ currentTarget: box }) => {
-          following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60
-        }}
-        className="min-h-0 flex-1 overflow-y-auto"
-      >
-        <main className="mx-auto max-w-180 px-5 py-6 lg:py-9">
-          {isEmpty && !busy ? (
-            <Welcome onSay={say} />
-          ) : (
-            <Messages messages={messages ?? []} busy={busy} onSay={say} />
-          )}
-          {problem && (
-            <div className="mt-5">
-              <Problem>{problem}</Problem>
-              {outOfDate && (
-                <button type="button" onClick={reload} className="mt-3 font-bold text-main hover:underline">
-                  Try again
-                </button>
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <div
+            ref={scroller}
+            onScroll={({ currentTarget: box }) => {
+              following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60
+            }}
+            className="min-h-0 flex-1 overflow-y-auto"
+          >
+            <main className="mx-auto max-w-180 px-5 py-6 lg:py-9">
+              {isEmpty && !busy ? (
+                <Welcome onSay={say} />
+              ) : (
+                <Messages
+                  messages={messages ?? []}
+                  busy={busy}
+                  cart={cart}
+                  order={order}
+                  onCancel={cancel}
+                  onSay={say}
+                />
               )}
-            </div>
-          )}
-        </main>
-      </div>
-      <div className="mx-auto w-full max-w-180 shrink-0 px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-        <MessageBox busy={busy || outOfDate} onSend={say} />
+              {problem && (
+                <div className="mt-5">
+                  <Problem>{problem}</Problem>
+                  {outOfDate && (
+                    <button type="button" onClick={reload} className="mt-3 font-bold text-main hover:underline">
+                      Try again
+                    </button>
+                  )}
+                </div>
+              )}
+            </main>
+          </div>
+          <PhoneSheet cart={cart} order={order}>
+            {cartAndOrder}
+          </PhoneSheet>
+          <div className="mx-auto w-full max-w-180 shrink-0 px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <MessageBox busy={busy || outOfDate} onSend={say} />
+          </div>
+        </div>
+        <aside className="hidden w-88 shrink-0 flex-col gap-10 overflow-y-auto border-l border-line px-8 py-9 lg:flex xl:w-110 xl:px-10">
+          {cartAndOrder()}
+        </aside>
       </div>
     </div>
   )

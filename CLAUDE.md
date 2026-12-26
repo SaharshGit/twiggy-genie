@@ -46,7 +46,9 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - Local database: `docker compose up -d` (port 5433), then `uv run alembic upgrade head` and `uv run python -m twiggy.db.seed`
 - After changing `twiggy/db/models.py`: `uv run alembic revision --autogenerate -m "what changed"`, then read the file it made
 - On the live database, e.g. for a migration, which a deployment does not run: `scripts/on-neon.sh <command>`
-- Run: `uv run uvicorn twiggy.main:app --reload`, then open http://localhost:8000/docs
+- Run: `uv run uvicorn twiggy.main:app --reload --timeout-graceful-shutdown 3`, then open http://localhost:8000. Without
+  the last option, a restart waits for pages that are following an order.
+- Each reply leaves one line in the log, live too: `Genie replied: answered, 4 steps, ...` with its cost and time.
 - Web app: `cd frontend`, `npm ci` once, then `npm run build` and reload http://localhost:8000. While changing it,
   `npm run dev` updates the page by itself at http://localhost:5173 (the app must be running too).
 - Chat with Genie in the terminal, with the app running: `uv run python -m twiggy.genie_agent` (`--help` for options)

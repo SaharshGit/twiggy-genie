@@ -46,7 +46,7 @@ async function request(method: string, path: string, body?: unknown, signal?: Ab
   return response
 }
 
-async function send<Reply>(method: string, path: string, body?: unknown): Promise<Reply> {
+export async function send<Reply>(method: string, path: string, body?: unknown): Promise<Reply> {
   const response = await request(method, path, body)
   return response.status === 204 ? (undefined as Reply) : response.json()
 }

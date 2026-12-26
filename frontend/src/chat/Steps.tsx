@@ -1,17 +1,8 @@
 // What Genie did, in words people use.
-import { rupees } from '../labels'
+import { rupees, STATUS } from '../labels'
 import type { OrderLine, Step } from './genie'
 
 type Words = { doing: string; done: string; failed: string; detail?: (step: Step) => string }
-
-const STATUS: Record<string, string> = {
-  PLACED: 'Placed',
-  ACCEPTED: 'Accepted',
-  PREPARING: 'Preparing',
-  OUT_FOR_DELIVERY: 'Out for delivery',
-  DELIVERED: 'Delivered',
-  CANCELLED: 'Cancelled',
-}
 
 const count = (number: number, one: string, many: string) => `${number} ${number === 1 ? one : many}`
 

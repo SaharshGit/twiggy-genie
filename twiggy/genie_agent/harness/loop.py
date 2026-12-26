@@ -66,13 +66,19 @@ async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Mes
     started = time.monotonic()
     steps = tool_calls = 0
     cost = 0.0
+    models: list[str] = []
+    refused: list[str] = []
 
-    def finish(text: str, finished: bool = True) -> None:
-        show(Answer(text, finished, steps, tool_calls, cost, time.monotonic() - started))
+    def finish(text: str, outcome: str = "answered") -> None:
+        seconds = time.monotonic() - started
+        # How we follow cost and failures on the live app. Nothing about the user, or what they said.
+        log.info("Genie replied: %s, %s steps, %s tool calls, refused: %s, ₹%.3f, %.1f s, %s", outcome, steps,
+                 tool_calls, " ".join(refused) or "none", cost, seconds, " ".join(dict.fromkeys(models)) or "no model")
+        show(Answer(text, outcome == "answered", steps, tool_calls, cost, seconds))
 
-    def give_up(text: str) -> None:
+    def give_up(text: str, outcome: str) -> None:
         messages.append({"role": "assistant", "content": text})
-        finish(text, finished=False)
+        finish(text, outcome)
 
     while steps < MAX_STEPS and time.monotonic() - started < MAX_SECONDS:
         steps += 1
@@ -80,8 +86,9 @@ async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Mes
             reply = await llm.ask(http, messages, toolbox.tools, lambda piece: show(Text(piece)))
         except (ModelError, ValueError) as error:
             log.error("Genie got no answer from any model: %s", error)
-            return give_up(NO_MODEL)
+            return give_up(NO_MODEL, "no model answered")
         cost += reply.cost
+        models.append(reply.model)
         messages.append(reply.message)
         if not reply.tool_calls:
             return finish(reply.text)
@@ -92,13 +99,14 @@ async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Mes
             show(ToolStarted(call.name, call.arguments or {}))
             if call.arguments is None:
                 result = ToolResult(ok=False, text="The arguments weren't valid JSON. Please call the tool again.")
-            elif refused := gate.refusal(call.name, call.arguments, messages):
-                result = ToolResult(ok=False, text=refused)
+            elif reason := gate.refusal(call.name, call.arguments, messages):
+                result = ToolResult(ok=False, text=reason)
             else:
                 result = await toolbox.run(call.name, call.arguments)
             # Every call needs an answer, or the models refuse the whole conversation.
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result.text})
+            if not result.ok:
+                refused.append(call.name)
             show(ToolFinished(call.name, result))
 
-    log.warning("Genie gave up after %s steps", steps)
-    give_up(GAVE_UP)
+    give_up(GAVE_UP, "gave up")

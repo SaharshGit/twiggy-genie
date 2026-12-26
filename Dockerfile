@@ -36,4 +36,5 @@ COPY --from=web /frontend/dist frontend/dist
 # Not root: a break-in would get an account that can't change these files.
 USER twiggy
 # Cloud Run chooses the port and sends it as PORT. "exec" lets the app receive the signal to shut down cleanly.
-CMD ["sh", "-c", "exec uvicorn twiggy.main:app --host 0.0.0.0 --port ${PORT:-8080}"]
+# Cloud Run allows 10 seconds for that, but someone following an order stays connected for minutes: stop at 8.
+CMD ["sh", "-c", "exec uvicorn twiggy.main:app --host 0.0.0.0 --port ${PORT:-8080} --timeout-graceful-shutdown 8"]

@@ -5,7 +5,7 @@ import { ask, chat, type Said } from './genie'
 
 const ASK_AGAIN_AFTER = 1500 // milliseconds
 
-export function useChat(onExpired: () => void) {
+export function useChat({ onExpired, onToolUsed }: { onExpired: () => void; onToolUsed: () => void }) {
   const [messages, setMessages] = useState<Said[] | null>(null) // null: not loaded yet
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState('')
@@ -28,6 +28,7 @@ export function useChat(onExpired: () => void) {
         if (signal.aborted) return
         // While Genie is busy, the server doesn't have the newest message yet, so don't lose what's on the screen.
         setMessages((shown) => (conversation.answering && shown ? shown : conversation.messages))
+        onToolUsed() // it may have used some while this page wasn't listening
         if (!conversation.answering) break
         await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_AFTER))
       }
@@ -55,7 +56,11 @@ export function useChat(onExpired: () => void) {
     setBusy(true)
     setProblem('')
     try {
-      const complete = await ask(text, (answer) => !signal.aborted && setMessages([...now, answer]), signal)
+      const complete = await ask(text, (answer, event) => {
+        if (signal.aborted) return
+        setMessages([...now, answer])
+        if (event === 'tool_finished') onToolUsed()
+      }, signal)
       if (signal.aborted) return true
       if (complete) setBusy(false)
       else await load(signal)

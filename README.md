@@ -19,7 +19,7 @@ docker compose up -d                    # Postgres, on port 5433
 uv run alembic upgrade head             # create the tables
 uv run python -m twiggy.db.seed         # load 120 restaurants and 3,000 dishes
 (cd frontend && npm ci && npm run build) # the web app, as plain files
-uv run uvicorn twiggy.main:app --reload
+uv run uvicorn twiggy.main:app --reload --timeout-graceful-shutdown 3
 ```
 
 The web app is at http://localhost:8000, the API at http://localhost:8000/docs and the MCP server at http://localhost:8000/mcp.
