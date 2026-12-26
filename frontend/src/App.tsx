@@ -74,5 +74,5 @@ export function App() {
     )
   if (page === '/profile')
     return <ProfilePage profile={profile} isNew={unfinished} onSaved={setProfile} onLogOut={logOut} onExpired={leave} />
-  return <ChatPage profile={profile} />
+  return <ChatPage profile={profile} onExpired={leave} />
 }

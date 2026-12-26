@@ -30,7 +30,7 @@ export class ApiError extends Error {
   }
 }
 
-async function send<Reply>(method: string, path: string, body?: unknown): Promise<Reply> {
+async function request(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
   const headers: Record<string, string> = {}
   const token = localStorage.getItem(TOKEN)
   if (token) headers.Authorization = `Bearer ${token}`
@@ -38,11 +38,16 @@ async function send<Reply>(method: string, path: string, body?: unknown): Promis
 
   let response: Response
   try {
-    response = await fetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+    response = await fetch(`/api${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal })
   } catch {
     throw new ApiError("Can't reach Twiggy. Check your internet connection and try again.", 0)
   }
   if (!response.ok) throw new ApiError(await reason(response), response.status)
+  return response
+}
+
+async function send<Reply>(method: string, path: string, body?: unknown): Promise<Reply> {
+  const response = await request(method, path, body)
   return response.status === 204 ? (undefined as Reply) : response.json()
 }
 
@@ -55,6 +60,7 @@ async function reason(response: Response): Promise<string> {
 }
 
 export const api = {
+  request,
   signUp: (email: string, password: string) => send<{ token: string }>('POST', '/auth/signup', { email, password }),
   logIn: (email: string, password: string) => send<{ token: string }>('POST', '/auth/login', { email, password }),
   logOut: () => send<void>('POST', '/auth/logout'),

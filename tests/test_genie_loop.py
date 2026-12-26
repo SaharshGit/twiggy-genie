@@ -15,7 +15,9 @@ PANI_PURI, PEANUT_DABELI = "D2707", "D2711"
 
 def reply(text: str = "", *calls: tuple[str, dict | None]) -> Reply:
     tool_calls = [ToolCall(f"c{n}", name, arguments) for n, (name, arguments) in enumerate(calls)]
-    message = {"role": "assistant", "content": text, "tool_calls": [{"id": call.id} for call in tool_calls]}
+    message = {"role": "assistant", "content": text, "tool_calls": [
+        {"id": call.id, "function": {"name": call.name, "arguments": json.dumps(call.arguments, default=str)}}
+        for call in tool_calls]}
     return Reply(message, text, tool_calls, "scripted", tokens_in=10, tokens_out=5, cost=0.01, seconds=0.1)
 
 

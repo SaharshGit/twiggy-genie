@@ -1,43 +1,84 @@
-// The chat itself comes in web part 2. For now: who you are, and that your profile was saved.
+import { useLayoutEffect, useRef } from 'react'
 import type { Profile } from '../api'
-import { ALLERGENS, DIETS, rupees } from '../labels'
-import { Link } from '../navigation'
-import { Logo } from '../ui'
+import { Header } from '../chat/Header'
+import { MessageBox } from '../chat/MessageBox'
+import { Messages } from '../chat/Messages'
+import { useChat } from '../chat/useChat'
+import { Problem } from '../ui'
 
-export function ChatPage({ profile }: { profile: Profile }) {
-  const diet = profile.diet ? DIETS[profile.diet] : ''
-  const avoided = (profile.allergens ?? []).map((name) => `No ${(ALLERGENS[name] ?? name).toLowerCase()}`)
+const EXAMPLES = [
+  'Something spicy under ₹300',
+  'Kuch teekha, 300 ke andar',
+  'Lunch that gets here in 30 minutes',
+  'Paneer for two, under ₹600',
+]
+
+export function ChatPage({ profile, onExpired }: { profile: Profile; onExpired: () => void }) {
+  const { messages, busy, problem, outOfDate, send, startAgain, reload } = useChat(onExpired)
+  const scroller = useRef<HTMLDivElement>(null)
+  const following = useRef(true) // false once the user scrolls up to read something
+
+  useLayoutEffect(() => {
+    if (following.current) scroller.current?.scrollTo(0, scroller.current.scrollHeight)
+  }, [messages, busy, problem])
+
+  function say(text: string) {
+    following.current = true
+    return send(text)
+  }
+
+  const isEmpty = messages?.length === 0
   return (
-    <>
-      <header className="border-b border-line px-5 py-3 lg:px-8">
-        <div className="flex min-h-11 items-center gap-3">
-          <Logo />
-          <ul className="ml-auto hidden flex-wrap justify-end gap-2 text-sm lg:flex">
-            <li className="rounded-full bg-ok-light px-4 py-1.5 font-bold text-ok">{diet}</li>
-            {avoided.map((text) => (
-              <li key={text} className="rounded-full bg-warn-light px-4 py-1.5 font-bold text-warn">
-                {text}
-              </li>
-            ))}
-            <li className="rounded-full bg-sand px-4 py-1.5">{profile.city}</li>
-            {profile.budget !== null && <li className="rounded-full bg-sand px-4 py-1.5">{rupees(profile.budget)}</li>}
-          </ul>
-          <Link
-            to="/profile"
-            label="Your food profile"
-            className="ml-auto grid size-10 shrink-0 place-items-center rounded-full bg-main font-bold text-white hover:bg-main-dark lg:ml-3"
-          >
-            {(profile.email ?? 'guest')[0].toUpperCase()}
-          </Link>
-        </div>
-        <p className="text-sm font-bold text-ok lg:hidden">
-          {[diet, ...avoided.map((text) => text.toLowerCase()), profile.city].join(', ')}
-        </p>
-      </header>
-      <main className="mx-auto max-w-180 px-5 pt-32">
-        <h1 className="text-4xl lg:text-5xl">What are you hungry for?</h1>
-        <p className="mt-4 text-soft lg:text-lg">Your profile is saved. The chat with Genie comes here next.</p>
-      </main>
-    </>
+    <div className="flex h-dvh flex-col">
+      <Header profile={profile} onNewChat={messages?.length && !busy ? startAgain : null} />
+      <div
+        ref={scroller}
+        onScroll={({ currentTarget: box }) => {
+          following.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        <main className="mx-auto max-w-180 px-5 py-6 lg:py-9">
+          {isEmpty && !busy ? (
+            <Welcome onSay={say} />
+          ) : (
+            <Messages messages={messages ?? []} busy={busy} onSay={say} />
+          )}
+          {problem && (
+            <div className="mt-5">
+              <Problem>{problem}</Problem>
+              {outOfDate && (
+                <button type="button" onClick={reload} className="mt-3 font-bold text-main hover:underline">
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+      <div className="mx-auto w-full max-w-180 shrink-0 px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <MessageBox busy={busy || outOfDate} onSend={say} />
+      </div>
+    </div>
   )
 }
+
+const Welcome = ({ onSay }: { onSay: (text: string) => void }) => (
+  <div className="pt-[8dvh] lg:pt-[12dvh]">
+    <h1 className="text-[2.375rem] leading-[1.1] lg:text-5xl">What are you hungry for?</h1>
+    <p className="mt-4 text-soft lg:text-lg">Every dish Genie suggests fits your food profile.</p>
+    <ul className="mt-8 border-t border-line lg:grid lg:grid-cols-2 lg:gap-3 lg:border-0">
+      {EXAMPLES.map((text) => (
+        <li key={text}>
+          <button
+            type="button"
+            onClick={() => onSay(text)}
+            className="w-full border-b border-line py-4 text-left hover:text-main lg:rounded-[20px] lg:border lg:bg-card lg:px-5 lg:hover:border-main"
+          >
+            {text}
+          </button>
+        </li>
+      ))}
+    </ul>
+  </div>
+)
