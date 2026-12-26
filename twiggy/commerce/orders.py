@@ -36,6 +36,7 @@ TIMELINE = [
     (OrderStatus.DELIVERED, timedelta(minutes=5)),
 ]
 CAN_CANCEL = {OrderStatus.PLACED, OrderStatus.ACCEPTED}  # until the kitchen starts cooking
+FINISHED = {OrderStatus.DELIVERED, OrderStatus.CANCELLED}  # nothing changes after these
 
 MESSAGES = {
     OrderStatus.PLACED: "Waiting for the restaurant to accept your order.",

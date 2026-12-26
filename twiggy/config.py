@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     database_url: SecretStr  # no default: the app won't start without it
     sarvam_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+    genie_rupees_per_day: float = 50  # for all users together: see twiggy/genie_agent/budget.py
 
     @field_validator("database_url")
     @classmethod

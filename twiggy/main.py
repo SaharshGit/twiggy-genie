@@ -14,8 +14,9 @@ from starlette.routing import Route
 
 from twiggy.api import auth, cart, chat, health, orders, profile, restaurants
 from twiggy.config import get_settings
-from twiggy.errors import EmailTaken, NotAllowed, NotFound, ProfileIncomplete, TwiggyError, WrongLogin
+from twiggy.errors import EmailTaken, LimitReached, NotAllowed, NotFound, ProfileIncomplete, TwiggyError, WrongLogin
 from twiggy.mcp_server.server import McpEndpoint
+from twiggy.web import add_web_app
 
 mcp_endpoint = McpEndpoint()
 
@@ -32,13 +33,16 @@ for part in (health, auth, profile, restaurants, cart, orders, chat):
     app.include_router(part.router, prefix="/api")
 for path in ("/mcp", "/mcp/"):
     app.router.routes.append(Route(path, endpoint=mcp_endpoint))
+add_web_app(app)
 
-HTTP_STATUS = {NotFound: 404, NotAllowed: 409, ProfileIncomplete: 409, EmailTaken: 409, WrongLogin: 401}
+HTTP_STATUS = {NotFound: 404, NotAllowed: 409, ProfileIncomplete: 409, EmailTaken: 409, WrongLogin: 401,
+               LimitReached: 429}
 
 
 @app.exception_handler(TwiggyError)
 async def explain(request: Request, error: TwiggyError) -> JSONResponse:
-    return JSONResponse({"detail": error.message}, status_code=HTTP_STATUS.get(type(error), 400))
+    headers = {"Retry-After": str(error.seconds)} if isinstance(error, LimitReached) else None
+    return JSONResponse({"detail": error.message}, status_code=HTTP_STATUS.get(type(error), 400), headers=headers)
 
 
 @app.exception_handler(RequestValidationError)

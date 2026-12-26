@@ -15,7 +15,9 @@ PANI_PURI, PEANUT_DABELI = "D2707", "D2711"
 
 def reply(text: str = "", *calls: tuple[str, dict | None]) -> Reply:
     tool_calls = [ToolCall(f"c{n}", name, arguments) for n, (name, arguments) in enumerate(calls)]
-    message = {"role": "assistant", "content": text, "tool_calls": [{"id": call.id} for call in tool_calls]}
+    message = {"role": "assistant", "content": text, "tool_calls": [
+        {"id": call.id, "function": {"name": call.name, "arguments": json.dumps(call.arguments, default=str)}}
+        for call in tool_calls]}
     return Reply(message, text, tool_calls, "scripted", tokens_in=10, tokens_out=5, cost=0.01, seconds=0.1)
 
 
@@ -58,11 +60,14 @@ async def test_tools_run_in_order_and_the_model_sees_the_results(genie):
     assert json.loads(messages[3]["content"])["total"] == 184
 
 
-async def test_a_refusal_goes_back_to_the_model(genie):
+async def test_a_refusal_goes_back_to_the_model(genie, monkeypatch):
+    lines = []
+    monkeypatch.setattr(loop.log, "info", lambda text, *values: lines.append(text % values))
     events, messages = await genie(
         [reply("", ("add_to_cart", {"dish_id": PEANUT_DABELI})), reply("It has peanut.")], allergens=["peanut"])
     assert not events[1].result.ok
     assert "contains peanut" in messages[2]["content"]
+    assert lines[0].startswith("Genie replied: answered, 2 steps, 1 tool calls, refused: add_to_cart, ₹0.020")
 
 
 @pytest.mark.parametrize("name, arguments", [

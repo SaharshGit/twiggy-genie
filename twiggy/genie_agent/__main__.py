@@ -57,6 +57,11 @@ def show(name: str, data: dict) -> None:
             print(f"  → {data['name']}({', '.join(f'{key}={value!r}' for key, value in data['arguments'].items())})")
         case "tool_finished" if not data["ok"]:
             print(f"    refused: {data['message']}")
+        case "tool_finished" if data["name"] == "preview_order":  # the web page shows this as a card
+            order = data["data"]
+            print(f"    {order['restaurant_name']}: "
+                  + ", ".join(f"{line['quantity']} × {line['name']}" for line in order["items"])
+                  + f". ₹{order['total']}, {order['eta_minutes']} minutes, to {order['address']}")
         case "text":
             print(data["piece"] or "\n", end="", flush=True)
         case "answer":

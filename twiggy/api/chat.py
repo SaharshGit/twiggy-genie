@@ -3,7 +3,7 @@
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, Request, status
@@ -16,6 +16,7 @@ from twiggy.errors import TwiggyError
 from twiggy.genie_agent import memory
 from twiggy.genie_agent.chat import Started, reply
 from twiggy.genie_agent.harness.loop import Answer, Event, Text, ToolFinished, ToolStarted
+from twiggy.genie_agent.llm.models import Message
 
 router = APIRouter(prefix="/chat", tags=["genie"])
 
@@ -29,9 +30,20 @@ class Say(BaseModel):
                                               pattern=r"^[^\x00]+$")] = Field(examples=["something spicy under ₹300"])
 
 
+class Step(BaseModel):
+    """One tool that Genie used: the same facts as in the events below."""
+
+    name: str
+    arguments: dict[str, Any]
+    ok: bool
+    message: str | None
+    data: dict[str, Any] | None
+
+
 class Said(BaseModel):
     by: Literal["user", "genie"]
     text: str
+    steps: list[Step] = []  # what Genie did before answering
 
 
 class Conversation(BaseModel):
@@ -40,8 +52,9 @@ class Conversation(BaseModel):
 
 
 # Every message costs money, so there's a limit, though one that a person wouldn't reach.
-@router.post("", dependencies=[Depends(limit("chat", 60, minutes=10))], response_class=StreamingResponse,
-             responses={200: {"content": {"text/event-stream": {}}}, 409: {"description": "Still answering"}})
+@router.post("", dependencies=[Depends(limit("chat", 60, minutes=10, reached="That's 60 messages in 10 minutes, which is the most I can take."))], response_class=StreamingResponse,
+             responses={200: {"content": {"text/event-stream": {}}}, 409: {"description": "Still answering"},
+                        429: {"description": "A limit was reached: the reply says when it resets"}})
 async def say(request: Request, user: CurrentUser, token: Token, body: Say) -> StreamingResponse:
     """Send a message to Genie. The reply is a stream of events, each with its data as JSON:
 
@@ -69,7 +82,7 @@ async def say(request: Request, user: CurrentUser, token: Token, body: Say) -> S
     task.add_done_callback(_working.discard)
 
     first = await events.get()
-    if isinstance(first, TwiggyError):  # still answering the last message: a normal 409, before any streaming
+    if isinstance(first, TwiggyError):  # still busy, or today's limit is reached: a normal error, before any streaming
         raise first
     return StreamingResponse(_stream(events), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
@@ -98,10 +111,46 @@ def _describe(event: Event) -> tuple[str, dict]:
 @router.get("")
 async def conversation(db: Db, user: CurrentUser) -> Conversation:
     """The conversation so far, to show it again after the page is reloaded."""
-    messages = [Said(by="user" if message["role"] == "user" else "genie", text=message["content"])
-                for message in await memory.load(db, user.id)
-                if message["role"] != "tool" and message.get("content") and not message.get("tool_calls")]
-    return Conversation(messages=messages, answering=await memory.is_answering(db, user.id))
+    # Asked first: if Genie finishes in between, the page asks once too often instead of missing the answer.
+    answering = await memory.is_answering(db, user.id)
+    return Conversation(messages=_as_shown(await memory.load(db, user.id)), answering=answering)
+
+
+def _as_shown(messages: list[Message]) -> list[Said]:
+    """Puts what Genie did together with the answer it led to."""
+    shown: list[Said] = []
+    steps: list[Step] = []
+    calls: dict[str, dict[str, Any]] = {}  # only the latest ones: a model may use the same id again later
+    for message in messages:
+        if message["role"] == "user":
+            if steps:  # the app was stopped before Genie could answer
+                shown.append(Said(by="genie", text="", steps=steps))
+                steps = []
+            shown.append(Said(by="user", text=message["content"]))
+        elif message["role"] == "tool":
+            steps.append(_step(calls[message["tool_call_id"]], message["content"]))
+        elif message.get("tool_calls"):
+            calls = {call["id"]: call["function"] for call in message["tool_calls"]}
+        else:
+            shown.append(Said(by="genie", text=message["content"], steps=steps))
+            steps = []
+    if steps:
+        shown.append(Said(by="genie", text="", steps=steps))
+    return shown
+
+
+def _step(call: dict[str, Any], result: str) -> Step:
+    data = _values(result)  # a tool that refused answers in plain words
+    return Step(name=call["name"], arguments=_values(call["arguments"]) or {}, ok=data is not None,
+                message=result if data is None else None, data=data)
+
+
+def _values(text: str) -> dict[str, Any] | None:
+    try:
+        values = json.loads(text)
+    except ValueError:
+        return None
+    return values if isinstance(values, dict) else None
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)

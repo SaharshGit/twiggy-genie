@@ -8,7 +8,9 @@ import logging
 import time
 from collections import OrderedDict
 
-from fastapi import HTTPException, Request, status
+from fastapi import Request
+
+from twiggy.errors import LimitReached
 
 log = logging.getLogger("uvicorn.error")
 
@@ -24,7 +26,7 @@ def caller_address(request: Request) -> str:
     return forwarded or (request.client.host if request.client else "unknown")
 
 
-def limit(rule: str, requests: int, minutes: int):
+def limit(rule: str, requests: int, minutes: int, reached: str = "Too many requests."):
     """`dependencies=[Depends(limit("login", 20, minutes=15))]` on a route allows 20 per address, then replies 429."""
 
     async def check(request: Request) -> None:
@@ -35,11 +37,8 @@ def limit(rule: str, requests: int, minutes: int):
             _counts.pop(key, None)  # so that it goes to the end, as the newest
             ends, count = now + minutes * 60, 0
         if count >= requests:
-            wait = int(ends - now) + 1
             log.warning("Limit reached: %s from %s", *key)
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
-                                f"Too many requests. Please try again in {wait // 60 + 1} minutes.",
-                                {"Retry-After": str(wait)})
+            raise LimitReached(reached, ends - now)
         _counts[key] = (ends, count + 1)
         if len(_counts) > MAX_REMEMBERED:
             _counts.popitem(last=False)  # forget the oldest

@@ -1,0 +1,49 @@
+@import 'tailwindcss';
+
+/* The style guide, page 1 of the Canva file. Each name becomes a class, such as bg-main or text-soft. */
+@theme {
+  --color-page: #fffbf5;
+  --color-card: #ffffff;
+  --color-sand: #f5ece3;
+  --color-main: #5e2750;
+  --color-main-dark: #471b3c;
+  --color-highlight: #f2a93b;
+  --color-ok: #2f7d55;
+  --color-ok-light: #e6f1ea;
+  --color-warn: #b3362b;
+  --color-warn-light: #f9e9e6;
+  --color-ink: #2b1b2e;
+  --color-soft: #7a6b78;
+  --color-line: #e9ddd1;
+  --color-field: #cdbfc9;
+  --font-sans: 'DM Sans Variable', system-ui, sans-serif;
+  --font-heading: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-page font-sans text-ink antialiased;
+  }
+  h1,
+  h2 {
+    @apply font-heading font-bold;
+  }
+  button,
+  select {
+    @apply cursor-pointer;
+  }
+  /* Our own arrow for lists, and none for numbers: every browser draws these differently. */
+  select {
+    appearance: none;
+    background: url('./arrow.svg') no-repeat right 1rem center / 0.75rem;
+  }
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-main;
+  }
+}

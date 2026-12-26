@@ -27,3 +27,19 @@ class EmailTaken(TwiggyError):
 
 class WrongLogin(TwiggyError):
     pass
+
+
+class LimitReached(TwiggyError):
+    """Says what ran out and when it's back, so nobody has to guess whether something is broken."""
+
+    def __init__(self, reached: str, seconds: float, note: str = ""):
+        super().__init__(f"{reached} The limit resets in {_in_words(seconds)}. {note}".strip())
+        self.seconds = int(seconds) + 1
+
+
+def _in_words(seconds: float) -> str:
+    """Rounded up, so that trying again at that time works."""
+    hours, minutes = divmod(int(seconds // 60) + 1, 60)
+    parts = [f"{number} {word}{'' if number == 1 else 's'}" for number, word in ((hours, "hour"), (minutes, "minute"))
+             if number]
+    return " ".join(parts)

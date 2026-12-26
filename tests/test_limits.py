@@ -22,7 +22,7 @@ async def test_password_guessing_is_stopped(client):
                for n in range(21)]
     assert [reply.status_code for reply in replies] == [401] * 20 + [429]
     assert 0 < int(replies[-1].headers["Retry-After"]) <= 15 * 60
-    assert "try again in" in replies[-1].json()["detail"]
+    assert replies[-1].json() == {"detail": "Too many tries to log in. The limit resets in 15 minutes."}
     # Someone else, and the other routes, aren't affected.
     assert (await client.post("/api/auth/login", json=WRONG, headers=from_address("5.6.7.8"))).status_code == 401
     assert (await client.post("/api/eval/token", json=PROFILE, headers=from_address("1.2.3.4"))).status_code == 200

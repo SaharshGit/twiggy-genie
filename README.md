@@ -5,24 +5,25 @@ assistant can search, fill a cart and order, safely: the allergen, diet and conf
 code, not in a prompt.
 
 - **Live app:** https://twiggy-genie-732738364378.asia-southeast1.run.app (API docs at [/docs](https://twiggy-genie-732738364378.asia-southeast1.run.app/docs))
+  Choose "Try it as a guest" to use Genie without an account.
 - **MCP server:** `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp`
 
-> In progress. The backend and the MCP server are live. Genie (our own web agent) and the eval results are still to
-> come.
+> In progress. The eval results are still to come.
 
 ## Run it locally
 
-You need [uv](https://docs.astral.sh/uv/) and Docker.
+You need [uv](https://docs.astral.sh/uv/), Docker, and [Node.js](https://nodejs.org) 22.12 or newer for the web app.
 
 ```bash
 cp .env.example .env                    # then choose a database password and put it in both lines
 docker compose up -d                    # Postgres, on port 5433
 uv run alembic upgrade head             # create the tables
 uv run python -m twiggy.db.seed         # load 120 restaurants and 3,000 dishes
-uv run uvicorn twiggy.main:app --reload
+(cd frontend && npm ci && npm run build) # the web app, as plain files
+uv run uvicorn twiggy.main:app --reload --timeout-graceful-shutdown 3
 ```
 
-The API is at http://localhost:8000/docs and the MCP server at http://localhost:8000/mcp.
+The web app is at http://localhost:8000, the API at http://localhost:8000/docs and the MCP server at http://localhost:8000/mcp.
 
 ## Chat with Genie in the terminal
 
