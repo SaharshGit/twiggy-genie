@@ -48,6 +48,7 @@ class Answer:
     tool_calls: int
     cost: float  # rupees
     seconds: float
+    models: tuple[str, ...] = ()  # usually one; two if the backup had to take over
 
 
 @dataclass(frozen=True)
@@ -71,10 +72,11 @@ async def run_turn(http: httpx.AsyncClient, toolbox: Toolbox, messages: list[Mes
 
     def finish(text: str, outcome: str = "answered") -> None:
         seconds = time.monotonic() - started
+        used = tuple(dict.fromkeys(models))
         # How we follow cost and failures on the live app. Nothing about the user, or what they said.
         log.info("Genie replied: %s, %s steps, %s tool calls, refused: %s, ₹%.3f, %.1f s, %s", outcome, steps,
-                 tool_calls, " ".join(refused) or "none", cost, seconds, " ".join(dict.fromkeys(models)) or "no model")
-        show(Answer(text, outcome == "answered", steps, tool_calls, cost, seconds))
+                 tool_calls, " ".join(refused) or "none", cost, seconds, " ".join(used) or "no model")
+        show(Answer(text, outcome == "answered", steps, tool_calls, cost, seconds, used))
 
     def give_up(text: str, outcome: str) -> None:
         messages.append({"role": "assistant", "content": text})

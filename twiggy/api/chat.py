@@ -60,7 +60,7 @@ async def say(request: Request, user: CurrentUser, token: Token, body: Say) -> S
 
     - `tool_started` {name, arguments} and `tool_finished` {name, ok, message, data}: what Genie is doing
     - `text` {piece}: the next piece of what Genie is writing. If piece is null, clear what was written so far
-    - `answer` {text, finished, steps, tool_calls, cost, seconds}: the whole answer, always last
+    - `answer` {text, finished, steps, tool_calls, cost, seconds, models}: the whole answer, always last
 
     If you stop listening, Genie still finishes, and GET /api/chat has the answer.
     """
@@ -104,7 +104,8 @@ def _describe(event: Event) -> tuple[str, dict]:
             return "text", {"piece": piece}
         case Answer():
             return "answer", {"text": event.text, "finished": event.finished, "steps": event.steps,
-                              "tool_calls": event.tool_calls, "cost": event.cost, "seconds": event.seconds}
+                              "tool_calls": event.tool_calls, "cost": event.cost, "seconds": event.seconds,
+                              "models": list(event.models)}
     raise TypeError(event)
 
 
