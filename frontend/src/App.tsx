@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, messageOf, type Profile, session } from './api'
+import { type Answers, api, ApiError, messageOf, type Profile, session } from './api'
 import { go, usePath } from './navigation'
 import { AccountPage } from './pages/AccountPage'
 import { ChatPage } from './pages/ChatPage'
@@ -33,7 +33,8 @@ export function App() {
       (loaded) => current && setProfile(loaded),
       (error) => {
         if (!current) return
-        if (error instanceof ApiError && error.status === 401) leave() // the token ran out after 30 days
+        if (error instanceof ApiError && error.status === 401)
+          leave() // the token ran out after 30 days
         else setProblem(messageOf(error))
       },
     )
@@ -45,7 +46,7 @@ export function App() {
   // Where someone may be depends on who they are: log in first, then the profile, then the chat.
   const unfinished = profile !== null && profile.missing.length > 0
   let page = path
-  if (!loggedIn) page = path === '/signup' ? '/signup' : '/login'
+  if (!loggedIn) page = path === '/signup' || path === '/guest' ? path : '/login'
   else if (unfinished) page = '/profile'
   else if (path !== '/profile') page = '/'
   useEffect(() => {
@@ -57,8 +58,20 @@ export function App() {
       session.start(token)
       setLoggedIn(true)
     }
+    if (page === '/guest')
+      return <ProfilePage isGuest onSave={async (answers) => start((await api.startAsGuest(answers)).token)} />
     return <AccountPage key={page} isNew={page === '/signup'} onDone={start} />
   }
+  async function save(answers: Answers) {
+    try {
+      setProfile(await api.saveProfile(answers))
+      go('/')
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) leave()
+      else throw error // the page shows it
+    }
+  }
+
   if (problem)
     return (
       <main className="mx-auto flex max-w-md flex-col gap-5 px-5 pt-32">
@@ -72,7 +85,6 @@ export function App() {
         Loading
       </p>
     )
-  if (page === '/profile')
-    return <ProfilePage profile={profile} isNew={unfinished} onSaved={setProfile} onLogOut={logOut} onExpired={leave} />
+  if (page === '/profile') return <ProfilePage profile={profile} isNew={unfinished} onSave={save} onLogOut={logOut} />
   return <ChatPage profile={profile} onExpired={leave} />
 }

@@ -12,6 +12,10 @@ from twiggy.config import get_settings
 
 Message = dict[str, Any]
 
+# Every cost in Genie is in rupees. Google charges in dollars, so its prices are converted here. The rate was 92 to 93
+# in December 2026 and 95 on average over six months: slightly too high is better than counting too little.
+RUPEES_PER_DOLLAR = 95
+
 
 class ModelError(Exception):
     """No model could answer. The details are for the log, not for the user."""
@@ -69,5 +73,5 @@ BACKUP = Model(
     headers=lambda: {"Authorization": f"Bearer {_key('gemini_api_key')}"},
     clean=_for_gemini,
     timeout=30,
-    prices=(27, 2.7, 225),  # $0.30, $0.03 and $2.50, at roughly ₹90 to the dollar
+    prices=(0.30 * RUPEES_PER_DOLLAR, 0.03 * RUPEES_PER_DOLLAR, 2.50 * RUPEES_PER_DOLLAR),
 )

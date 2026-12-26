@@ -1,7 +1,7 @@
-// Moving between our four pages without reloading. A new page's address must also be added in twiggy/web.py.
+// Moving between our pages without reloading. A new page's address must also be added in twiggy/web.py.
 import { type ReactNode, useSyncExternalStore } from 'react'
 
-export type Path = '/' | '/login' | '/signup' | '/profile'
+export type Path = '/' | '/login' | '/signup' | '/guest' | '/profile'
 
 const CHANGED = 'twiggy-page'
 

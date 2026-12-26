@@ -80,6 +80,15 @@ export function AccountPage({ isNew, onDone }: { isNew: boolean; onDone: (token:
           <Link to={isNew ? '/login' : '/signup'} className="py-2 text-center font-bold text-main hover:underline">
             {isNew ? 'Have an account? Log in' : 'New here? Create an account'}
           </Link>
+          <div className="border-t border-line pt-6 text-center">
+            <Link
+              to="/guest"
+              className="grid h-13 place-items-center rounded-full border border-field bg-card font-bold hover:border-main"
+            >
+              Try it as a guest
+            </Link>
+            <p className="mt-3 text-sm text-soft">No email needed</p>
+          </div>
         </form>
       </div>
     </main>

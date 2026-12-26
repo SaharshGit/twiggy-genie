@@ -48,6 +48,7 @@ MCP tools. `PROBLEM_STATEMENT.md` is the brief; read it before proposing changes
 - On the live database, e.g. for a migration, which a deployment does not run: `scripts/on-neon.sh <command>`
 - Run: `uv run uvicorn twiggy.main:app --reload --timeout-graceful-shutdown 3`, then open http://localhost:8000. Without
   the last option, a restart waits for pages that are following an order.
+- Genie stops for the day after ₹50 of AI messages (`GENIE_RUPEES_PER_DAY`, counted in `budget.py`). `/mcp` has no such limit.
 - Each reply leaves one line in the log, live too: `Genie replied: answered, 4 steps, ...` with its cost and time.
 - Web app: `cd frontend`, `npm ci` once, then `npm run build` and reload http://localhost:8000. While changing it,
   `npm run dev` updates the page by itself at http://localhost:5173 (the app must be running too).

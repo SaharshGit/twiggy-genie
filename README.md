@@ -5,9 +5,10 @@ assistant can search, fill a cart and order, safely: the allergen, diet and conf
 code, not in a prompt.
 
 - **Live app:** https://twiggy-genie-732738364378.asia-southeast1.run.app (API docs at [/docs](https://twiggy-genie-732738364378.asia-southeast1.run.app/docs))
+  Choose "Try it as a guest" to use Genie without an account.
 - **MCP server:** `https://twiggy-genie-732738364378.asia-southeast1.run.app/mcp`
 
-> In progress. The backend, the MCP server and Genie are live. Genie's web page and the eval results are still to come.
+> In progress. The eval results are still to come.
 
 ## Run it locally
 

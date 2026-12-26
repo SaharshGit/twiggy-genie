@@ -7,13 +7,14 @@
     confirmations            ids given out by preview_order; place_order needs a valid one
     orders, order_items      placed orders, with names and prices as they were at the time
     chats, chat_messages     each user's conversation with Genie
+    genie_days               what Genie spent on the AI models each day, for the daily limit
 
 Money is whole rupees. Times are stored with their time zone.
 Change tables only through a migration (migrations/), never by hand.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -216,3 +217,13 @@ class ChatMessage(Base):
     user_id: Mapped[uuid.UUID] = user_fk()
     message: Mapped[dict[str, Any]] = mapped_column(JSONB)  # as the models read it: text, tool calls, tool results
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class GenieDay(Base):
+    """All users together. Nothing here says who spent it."""
+
+    __tablename__ = "genie_days"
+
+    day: Mapped[date] = mapped_column(primary_key=True)  # in Indian time
+    rupees: Mapped[float]
+    replies: Mapped[int]

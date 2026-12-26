@@ -52,8 +52,9 @@ class Conversation(BaseModel):
 
 
 # Every message costs money, so there's a limit, though one that a person wouldn't reach.
-@router.post("", dependencies=[Depends(limit("chat", 60, minutes=10))], response_class=StreamingResponse,
-             responses={200: {"content": {"text/event-stream": {}}}, 409: {"description": "Still answering"}})
+@router.post("", dependencies=[Depends(limit("chat", 60, minutes=10, reached="That's 60 messages in 10 minutes, which is the most I can take."))], response_class=StreamingResponse,
+             responses={200: {"content": {"text/event-stream": {}}}, 409: {"description": "Still answering"},
+                        429: {"description": "A limit was reached: the reply says when it resets"}})
 async def say(request: Request, user: CurrentUser, token: Token, body: Say) -> StreamingResponse:
     """Send a message to Genie. The reply is a stream of events, each with its data as JSON:
 
@@ -81,7 +82,7 @@ async def say(request: Request, user: CurrentUser, token: Token, body: Say) -> S
     task.add_done_callback(_working.discard)
 
     first = await events.get()
-    if isinstance(first, TwiggyError):  # still answering the last message: a normal 409, before any streaming
+    if isinstance(first, TwiggyError):  # still busy, or today's limit is reached: a normal error, before any streaming
         raise first
     return StreamingResponse(_stream(events), media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 

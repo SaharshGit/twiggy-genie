@@ -64,6 +64,9 @@ export const api = {
   signUp: (email: string, password: string) => send<{ token: string }>('POST', '/auth/signup', { email, password }),
   logIn: (email: string, password: string) => send<{ token: string }>('POST', '/auth/login', { email, password }),
   logOut: () => send<void>('POST', '/auth/logout'),
+  // A guest is a new user without an email. Their token works for 30 days, and then they're deleted.
+  startAsGuest: ({ diet, allergens, city, budget }: Answers) =>
+    send<{ token: string }>('POST', '/eval/token', { diet, allergens, city, budget }),
   profile: () => send<Profile>('GET', '/profile'),
   saveProfile: (answers: Answers) => send<Profile>('PATCH', '/profile', answers),
 }

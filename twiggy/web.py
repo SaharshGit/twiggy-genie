@@ -13,7 +13,7 @@ from starlette.responses import Response
 from starlette.types import Scope
 
 DIST = Path(__file__).parent.parent / "frontend" / "dist"
-PAGES = ("/", "/login", "/signup", "/profile")  # the same list as in frontend/src/navigation.tsx
+PAGES = ("/", "/login", "/signup", "/guest", "/profile")  # the same list as in frontend/src/navigation.tsx
 
 
 class Assets(StaticFiles):

@@ -1,21 +1,20 @@
 import { type ReactNode, type SyntheticEvent, useState } from 'react'
-import { api, ApiError, type Diet, messageOf, type Profile } from '../api'
+import { type Answers, type Diet, messageOf, type Profile } from '../api'
 import { ALLERGENS, CITIES, DIETS } from '../labels'
-import { go, Link } from '../navigation'
+import { Link } from '../navigation'
 import { Button, Field, fieldStyle, Logo, Problem } from '../ui'
 
-export function ProfilePage({ profile, isNew, onSaved, onLogOut, onExpired }: {
-  profile: Profile
-  isNew: boolean
-  onSaved: (profile: Profile) => void
-  onLogOut: () => void
-  onExpired: () => void
-}) {
-  const [diet, setDiet] = useState(profile.diet)
-  const [allergens, setAllergens] = useState(profile.allergens) // null: not answered, []: no allergies
-  const [city, setCity] = useState(profile.city ?? '')
-  const [budget, setBudget] = useState(profile.budget?.toString() ?? '')
-  const [address, setAddress] = useState(profile.address ?? '')
+type Props = { onSave: (answers: Answers) => Promise<void> } & (
+  | { isGuest: true; profile?: undefined; isNew?: undefined; onLogOut?: undefined }
+  | { isGuest?: false; profile: Profile; isNew: boolean; onLogOut: () => void }
+)
+
+export function ProfilePage({ isGuest, profile, isNew, onSave, onLogOut }: Props) {
+  const [diet, setDiet] = useState(profile?.diet ?? null)
+  const [allergens, setAllergens] = useState(profile?.allergens ?? null) // null: not answered, []: no allergies
+  const [city, setCity] = useState(profile?.city ?? '')
+  const [budget, setBudget] = useState(profile?.budget?.toString() ?? '')
+  const [address, setAddress] = useState(profile?.address ?? '')
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -33,11 +32,8 @@ export function ProfilePage({ profile, isNew, onSaved, onLogOut, onExpired }: {
     setBusy(true)
     setProblem('')
     try {
-      const answers = { diet, allergens, city, address, budget: budget ? Number(budget) : null }
-      onSaved(await api.saveProfile(answers))
-      go('/')
+      await onSave({ diet, allergens, city, address, budget: budget ? Number(budget) : null })
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) return onExpired()
       setProblem(messageOf(error))
       setBusy(false)
     }
@@ -46,21 +42,27 @@ export function ProfilePage({ profile, isNew, onSaved, onLogOut, onExpired }: {
   return (
     <>
       <header className="mx-auto flex h-17 items-center gap-6 px-5 lg:border-b lg:border-line lg:px-8">
-        <span className={isNew ? '' : 'hidden lg:block'}>
+        <span className={isNew || isGuest ? '' : 'hidden lg:block'}>
           <Logo />
         </span>
-        {!isNew && (
+        {!isNew && !isGuest && (
           <Link to="/" className="py-2 font-bold text-main hover:underline lg:ml-auto">
             Back to chat
           </Link>
         )}
-        <button
-          type="button"
-          onClick={onLogOut}
-          className={`py-2 text-soft hover:underline ${isNew ? 'ml-auto' : 'ml-auto lg:ml-0'}`}
-        >
-          Log out
-        </button>
+        {isGuest ? (
+          <Link to="/login" className="ml-auto py-2 font-bold text-main hover:underline">
+            Log in instead
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onLogOut}
+            className={`py-2 text-soft hover:underline ${isNew ? 'ml-auto' : 'ml-auto lg:ml-0'}`}
+          >
+            Log out
+          </button>
+        )}
       </header>
 
       <main className="mx-auto max-w-180 px-5 pt-3 pb-10 lg:pt-10">
@@ -77,13 +79,20 @@ export function ProfilePage({ profile, isNew, onSaved, onLogOut, onExpired }: {
           </Choices>
 
           <Choices title="Allergies">
-            <Chip type="checkbox" checked={allergens?.length === 0}
-              onChange={() => setAllergens(allergens?.length === 0 ? null : [])}>
+            <Chip
+              type="checkbox"
+              checked={allergens?.length === 0}
+              onChange={() => setAllergens(allergens?.length === 0 ? null : [])}
+            >
               No allergies
             </Chip>
             {Object.entries(ALLERGENS).map(([value, label]) => (
-              <Chip key={value} type="checkbox" checked={allergens?.includes(value) ?? false}
-                onChange={() => toggle(value)}>
+              <Chip
+                key={value}
+                type="checkbox"
+                checked={allergens?.includes(value) ?? false}
+                onChange={() => toggle(value)}
+              >
                 {label}
               </Chip>
             ))}
@@ -117,24 +126,30 @@ export function ProfilePage({ profile, isNew, onSaved, onLogOut, onExpired }: {
             </Field>
           </div>
 
-          <div>
-            <Field label="Delivery address">
-              <input
-                required
-                minLength={5}
-                maxLength={300}
-                autoComplete="street-address"
-                value={address}
-                onChange={(event) => setAddress(event.target.value)}
-                className={fieldStyle}
-              />
-            </Field>
-            <p className="mt-2.5 text-sm text-soft">Orders only ever go to this address. Genie can't change it.</p>
-          </div>
+          {isGuest ? (
+            <p className="text-sm text-soft">
+              Nothing real is delivered. Guest orders go to a sample address, which you can change later.
+            </p>
+          ) : (
+            <div>
+              <Field label="Delivery address">
+                <input
+                  required
+                  minLength={5}
+                  maxLength={300}
+                  autoComplete="street-address"
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  className={fieldStyle}
+                />
+              </Field>
+              <p className="mt-2.5 text-sm text-soft">Orders only ever go to this address. Genie can't change it.</p>
+            </div>
+          )}
 
           {problem && <Problem>{problem}</Problem>}
           <Button disabled={busy} className="w-full lg:w-fit">
-            {busy ? 'Saving' : 'Save profile'}
+            {busy ? 'One moment' : isGuest ? 'Start chatting' : 'Save profile'}
           </Button>
         </form>
       </main>
@@ -150,15 +165,25 @@ const Choices = ({ title, children }: { title: string; children: ReactNode }) =>
 )
 
 // A real radio button or checkbox, hidden behind its label, so keyboards and screen readers work as usual.
-const Chip = ({ type, checked, onChange, children }: {
+const Chip = ({
+  type,
+  checked,
+  onChange,
+  children,
+}: {
   type: 'radio' | 'checkbox'
   checked: boolean
   onChange: () => void
   children: ReactNode
 }) => (
   <label className="relative flex h-11 cursor-pointer items-center rounded-full border border-field bg-card px-3.5 text-[0.9375rem] transition-colors select-none hover:border-main has-checked:border-main has-checked:bg-main has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-main lg:px-5 lg:text-base">
-    <input type={type} name={type === 'radio' ? 'diet' : undefined} checked={checked} onChange={onChange}
-      className="absolute inset-0 cursor-pointer opacity-0" />
+    <input
+      type={type}
+      name={type === 'radio' ? 'diet' : undefined}
+      checked={checked}
+      onChange={onChange}
+      className="absolute inset-0 cursor-pointer opacity-0"
+    />
     {children}
   </label>
 )
